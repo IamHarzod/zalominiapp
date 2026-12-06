@@ -19,6 +19,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
 import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { LeaveRequestsModule } from './modules/leave-requests/leave-requests.module';
+import { ClassroomsModule } from './modules/classrooms/classrooms.module';
 
 @Module({
   imports: [
@@ -54,12 +55,13 @@ import { LeaveRequestsModule } from './modules/leave-requests/leave-requests.mod
     }),
     // Core Infrastructure Modules
     RedisModule,
-    // Nghiệp vụ Lab 1, Lab 2 & Lab 4
+    // Nghiệp vụ Lab 1, Lab 2, Lab 4 & Lab 5
     ZaloModule,
     AuthModule,
     AttendanceModule,
     AiAssistantModule,
     LeaveRequestsModule,
+    ClassroomsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

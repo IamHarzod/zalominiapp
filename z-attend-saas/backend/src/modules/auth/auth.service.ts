@@ -208,4 +208,26 @@ export class AuthService {
       createdAt: user.createdAt,
     };
   }
+
+  /**
+   * 4. Dev Mode: Đăng nhập nhanh tài khoản Giảng viên Demo cho Web Dashboard
+   */
+  async devLecturerLogin() {
+    let lecturer = await this.userRepository.findOne({
+      where: { zaloUserId: 'demo_lecturer_01' },
+    });
+
+    if (!lecturer) {
+      lecturer = this.userRepository.create({
+        zaloUserId: 'demo_lecturer_01',
+        fullName: 'TS. Nguyễn Văn Giảng',
+        phoneNumber: '0909000111',
+        role: UserRole.LECTURER,
+        status: UserStatus.ACTIVE,
+      });
+      lecturer = await this.userRepository.save(lecturer);
+    }
+
+    return this.generateAuthTokens(lecturer);
+  }
 }

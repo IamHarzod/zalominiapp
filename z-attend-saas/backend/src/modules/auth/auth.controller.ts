@@ -64,4 +64,18 @@ export class AuthController {
       data: result,
     };
   }
+
+  /**
+   * 4. API Dev Mode: Đăng nhập nhanh Giảng viên cho Web Dashboard
+   * POST /api/v1/auth/dev-lecturer-login
+   */
+  @Post('dev-lecturer-login')
+  @HttpCode(HttpStatus.OK)
+  async devLecturerLogin() {
+    const result = await this.authService.devLecturerLogin();
+    return {
+      statusCode: HttpStatus.OK,
+      data: result,
+    };
+  }
 }
