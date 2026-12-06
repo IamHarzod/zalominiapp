@@ -15,6 +15,12 @@ export enum EnrollmentStatus {
   DROPPED = 'DROPPED',
 }
 
+export enum RiskLevel {
+  SAFE = 'SAFE',
+  WARNING = 'WARNING',
+  CRITICAL = 'CRITICAL',
+}
+
 @Entity('class_enrollments')
 @Unique(['classId', 'studentId'])
 export class ClassEnrollment {
@@ -41,6 +47,23 @@ export class ClassEnrollment {
     default: EnrollmentStatus.ENROLLED,
   })
   status: EnrollmentStatus;
+
+  @Column({ type: 'int', default: 0, name: 'ai_risk_score' })
+  aiRiskScore: number;
+
+  @Column({
+    type: 'enum',
+    enum: RiskLevel,
+    default: RiskLevel.SAFE,
+    name: 'ai_risk_level',
+  })
+  aiRiskLevel: RiskLevel;
+
+  @Column({ type: 'text', nullable: true, name: 'ai_risk_reason' })
+  aiRiskReason: string | null;
+
+  @Column({ type: 'text', nullable: true, name: 'ai_drafted_message' })
+  aiDraftedMessage: string | null;
 
   @CreateDateColumn({ name: 'enrolled_at' })
   enrolledAt: Date;

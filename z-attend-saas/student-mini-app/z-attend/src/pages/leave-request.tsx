@@ -31,7 +31,7 @@ export default function LeaveRequestPage() {
   const fetchInitData = async () => {
     try {
       const [clsRes, reqRes] = await Promise.all([
-        apiService.get('/classes'),
+        apiService.get('/attendance/my-classes'),
         apiService.get('/leave-requests'),
       ]);
       const clsList = clsRes.data.data || [];
@@ -194,13 +194,13 @@ export default function LeaveRequestPage() {
                 <Box className="flex items-start justify-between">
                   <Box>
                     <Text size="xSmall" className="text-slate-400">
-                      Ngày nghỉ: {req.leaveDate}
+                      Ngày nghỉ: {req.targetDate || req.leaveDate}
                     </Text>
                     <Text className="font-bold text-slate-800">
-                      {req.classEntity?.name || 'Môn học'}
+                      {req.classroom?.name || req.classEntity?.name || 'Môn học'}
                     </Text>
                     <Text size="xSmall" className="mt-1 text-slate-600">
-                      {req.reasonText}
+                      {req.reason || req.reasonText}
                     </Text>
                   </Box>
                   <span

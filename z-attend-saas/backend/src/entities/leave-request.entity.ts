@@ -40,7 +40,7 @@ export class LeaveRequest {
   @Column({ type: 'text' })
   reason: string;
 
-  @Column({ type: 'varchar', length: 500, name: 'evidence_image_url' })
+  @Column({ type: 'longtext', name: 'evidence_image_url' })
   evidenceImageUrl: string;
 
   @Column({ type: 'json', nullable: true, name: 'ai_extracted_data' })
