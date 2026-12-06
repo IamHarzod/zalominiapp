@@ -2,17 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { io, Socket } from 'socket.io-client';
 import * as XLSX from 'xlsx';
-import {
-  Play,
-  Square,
-  Download,
-  Users,
-  MapPin,
-  RefreshCw,
-  CheckCircle2,
-  ShieldCheck,
-} from 'lucide-react';
+import { Play, Square, Download, MapPin, UserPlus } from 'lucide-react';
 import apiClient, { SOCKET_URL } from '../services/api';
+import { MOCK_CLASSROOMS, MOCK_INITIAL_ATTENDEES } from '../data/mockData';
 
 interface Attendee {
   studentId: string;
@@ -22,10 +14,14 @@ interface Attendee {
   distanceMeters: number;
 }
 
-export const LiveCheckinPage: React.FC = () => {
+interface LiveCheckinPageProps {
+  isMockMode: boolean;
+}
+
+export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) => {
   const [classrooms, setClassrooms] = useState<any[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
-  const [sessionNumber, setSessionNumber] = useState(1);
+  const [sessionNumber, setSessionNumber] = useState(12);
 
   const [activeSession, setActiveSession] = useState<any>(null);
   const [qrToken, setQrToken] = useState('');
@@ -35,26 +31,50 @@ export const LiveCheckinPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (isMockMode) {
+      setClassrooms(MOCK_CLASSROOMS);
+      setSelectedClassId(MOCK_CLASSROOMS[0].id);
+      return;
+    }
+
     apiClient
       .get('/classrooms')
       .then((res) => {
         const list = res.data.data || [];
-        setClassrooms(list);
-        if (list.length > 0) setSelectedClassId(list[0].id);
+        if (list.length > 0) {
+          setClassrooms(list);
+          setSelectedClassId(list[0].id);
+        } else {
+          setClassrooms(MOCK_CLASSROOMS);
+          setSelectedClassId(MOCK_CLASSROOMS[0].id);
+        }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {
+        setClassrooms(MOCK_CLASSROOMS);
+        setSelectedClassId(MOCK_CLASSROOMS[0].id);
+      });
+  }, [isMockMode]);
 
+  // Đếm ngược 10s và xoay QR (hoạt động cả ở Live WebSocket và Mock Mode)
   useEffect(() => {
     if (!activeSession) return;
     const timer = setInterval(() => {
-      setCountdown((prev) => (prev > 1 ? prev - 1 : 10));
+      setCountdown((prev) => {
+        if (prev > 1) return prev - 1;
+        if (isMockMode) {
+          setQrToken(
+            `QR_${activeSession.id.slice(0, 8)}_${Date.now().toString(36)}`,
+          );
+        }
+        return 10;
+      });
     }, 1000);
     return () => clearInterval(timer);
-  }, [activeSession]);
+  }, [activeSession, isMockMode]);
 
+  // Kết nối Socket.IO thật khi không ở Mock Mode
   useEffect(() => {
-    if (!activeSession) return;
+    if (!activeSession || isMockMode) return;
 
     const s = io(`${SOCKET_URL}/attendance`, {
       transports: ['websocket', 'polling'],
@@ -77,45 +97,38 @@ export const LiveCheckinPage: React.FC = () => {
     });
 
     setSocket(s);
-
     return () => {
       s.emit('leave_session', { sessionId: activeSession.id });
       s.disconnect();
     };
-  }, [activeSession]);
-
-  const handleCreateQuickClass = async () => {
-    setLoading(true);
-    try {
-      const res = await apiClient.post('/classrooms', {
-        code: `IT_${Math.floor(100 + Math.random() * 900)}`,
-        name: 'Phát triển Ứng dụng Di động (Zalo Mini App)',
-        roomCode: 'Phòng B2.04',
-        defaultLat: 10.7769,
-        defaultLong: 106.7009,
-        allowedRadius: 100,
-      });
-      const created = res.data.data;
-      setClassrooms((prev) => [created, ...prev]);
-      setSelectedClassId(created.id);
-    } catch {
-      alert('Không thể tạo lớp mẫu. Hãy đảm bảo Backend đang chạy ở cổng 4000.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [activeSession, isMockMode]);
 
   const handleStartSession = async () => {
     if (!selectedClassId) return;
     const cls = classrooms.find((c) => c.id === selectedClassId);
     setLoading(true);
+
+    if (isMockMode) {
+      const mockSessionId = 'a1b2c3d4-e5f6-4789-9abc-def012345678';
+      setActiveSession({
+        id: mockSessionId,
+        className: cls?.name,
+        allowedRadius: cls?.allowedRadius || 50,
+      });
+      setQrToken(`QR_${mockSessionId.slice(0, 8)}_${Date.now().toString(36)}`);
+      setCountdown(10);
+      setAttendees(MOCK_INITIAL_ATTENDEES);
+      setLoading(false);
+      return;
+    }
+
     try {
       const res = await apiClient.post('/attendance/sessions/start', {
         classId: selectedClassId,
         sessionNumber: Number(sessionNumber),
         sessionLat: Number(cls?.defaultLat || 10.7769),
         sessionLong: Number(cls?.defaultLong || 106.7009),
-        allowedRadius: Number(cls?.allowedRadius || 100),
+        allowedRadius: Number(cls?.allowedRadius || 50),
       });
       setActiveSession(res.data.data.session);
       setAttendees([]);
@@ -128,22 +141,40 @@ export const LiveCheckinPage: React.FC = () => {
 
   const handleCloseSession = async () => {
     if (!activeSession) return;
-    await apiClient.post(`/attendance/sessions/${activeSession.id}/close`);
-    socket?.disconnect();
+    if (!isMockMode) {
+      await apiClient.post(`/attendance/sessions/${activeSession.id}/close`);
+      socket?.disconnect();
+    }
     setActiveSession(null);
     setQrToken('');
   };
 
+  const handleSimulateStudentScan = () => {
+    const names = [
+      { code: '2311060731', name: 'Võ Hoàng Gia Huy' },
+      { code: '2311060219', name: 'Huỳnh Thị Mỹ Duyên' },
+      { code: '2311061108', name: 'Phạm Nhật Minh' },
+    ];
+    const next = names[attendees.length % names.length];
+    setAttendees((prev) => [
+      {
+        studentId: `sim-${Date.now()}`,
+        studentCode: next.code,
+        fullName: next.name,
+        checkinTime: new Date().toISOString(),
+        distanceMeters: Number((6 + Math.random() * 14).toFixed(1)),
+      },
+      ...prev,
+    ]);
+  };
+
   const handleExportExcel = () => {
-    if (attendees.length === 0) {
-      alert('Chưa có sinh viên nào điểm danh.');
-      return;
-    }
+    if (attendees.length === 0) return;
     const rows = attendees.map((a, idx) => ({
       STT: idx + 1,
       MSSV: a.studentCode,
-      'Họ và Tên': a.fullName,
-      'Giờ Check-in': new Date(a.checkinTime).toLocaleTimeString('vi-VN'),
+      'Họ và tên': a.fullName,
+      'Giờ điểm danh': new Date(a.checkinTime).toLocaleTimeString('vi-VN'),
       'Khoảng cách GPS (m)': a.distanceMeters,
       'Trạng thái': 'Có mặt',
     }));
@@ -158,163 +189,181 @@ export const LiveCheckinPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center gap-4">
-          {classrooms.length === 0 ? (
-            <button
-              onClick={handleCreateQuickClass}
-              disabled={loading}
-              className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700"
-            >
-              + Tạo nhanh Lớp học Demo
-            </button>
-          ) : (
-            <>
-              <div>
-                <label className="block text-xs font-medium text-slate-500">
-                  Lớp học phần
-                </label>
-                <select
-                  value={selectedClassId}
-                  onChange={(e) => setSelectedClassId(e.target.value)}
-                  disabled={!!activeSession}
-                  className="mt-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800"
-                >
-                  {classrooms.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} - {c.name} ({c.roomCode})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-500">
-                  Buổi số
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={sessionNumber}
-                  onChange={(e) => setSessionNumber(Number(e.target.value))}
-                  disabled={!!activeSession}
-                  className="mt-1 w-20 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
-                />
-              </div>
-            </>
-          )}
+      {/* Header & Session Controls */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+          <h1 className="text-xl font-bold tracking-[-0.02em] text-slate-900">
+            Màn chiếu điểm danh trực tiếp
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Mã QR tự động đổi mới mỗi 10 giây và đối chiếu khoảng cách GPS phòng học.
+          </p>
         </div>
 
-        <div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label
+              htmlFor="class-select"
+              className="block text-[13px] font-medium text-slate-600"
+            >
+              Lớp học phần
+            </label>
+            <select
+              id="class-select"
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
+              disabled={!!activeSession}
+              className="mt-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-[#0068ff] focus:outline-none disabled:bg-slate-100"
+            >
+              {classrooms.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code} · {c.name} ({c.roomCode})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="session-num"
+              className="block text-[13px] font-medium text-slate-600"
+            >
+              Buổi học
+            </label>
+            <input
+              id="session-num"
+              type="number"
+              min={1}
+              value={sessionNumber}
+              onChange={(e) => setSessionNumber(Number(e.target.value))}
+              disabled={!!activeSession}
+              className="mt-1 w-20 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium tabular-nums text-slate-900 focus:border-[#0068ff] focus:outline-none disabled:bg-slate-100"
+            />
+          </div>
+
           {!activeSession ? (
             <button
               onClick={handleStartSession}
               disabled={loading || classrooms.length === 0}
-              className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#0068ff] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0052cc] disabled:opacity-50"
             >
-              <Play size={18} /> MỞ PHIÊN ĐIỂM DANH LIVE
+              <Play size={16} /> Mở phiên điểm danh
             </button>
           ) : (
             <button
               onClick={handleCloseSession}
-              className="flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-rose-700"
+              className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700"
             >
-              <Square size={18} /> ĐÓNG PHIÊN
+              <Square size={16} /> Đóng phiên
             </button>
           )}
         </div>
       </div>
 
+      {/* Main Split Stage */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-8 shadow-sm lg:col-span-5">
+        {/* Left: Projector QR Stage */}
+        <section className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-8 lg:col-span-5">
           {activeSession && qrPayload ? (
             <>
-              <div className="mb-4 flex items-center gap-2 rounded-full bg-blue-50 px-4 py-1.5 text-sm font-semibold text-blue-700">
-                <ShieldCheck size={18} />
-                <span>QR Động Chống Gian Lận (Xoay mỗi 10s)</span>
+              <div className="rounded-2xl border-2 border-[#0068ff] bg-white p-5">
+                <QRCodeSVG value={qrPayload} size={272} level="M" />
               </div>
-              <div className="rounded-3xl border-4 border-blue-600 bg-white p-6 shadow-xl">
-                <QRCodeSVG value={qrPayload} size={290} level="M" />
-              </div>
-              <div className="mt-6 flex items-center gap-2 text-lg font-bold text-slate-800">
-                <RefreshCw size={20} className="animate-spin text-blue-600" />
-                <span>
-                  Đổi mã sau:{' '}
-                  <span className="text-2xl text-rose-600">{countdown}s</span>
+
+              <div className="mt-6 flex items-baseline gap-2 text-slate-900">
+                <span className="text-sm font-medium text-slate-600">
+                  Đổi mã sau
+                </span>
+                <span className="text-3xl font-bold tabular-nums text-[#0068ff]">
+                  {countdown}s
                 </span>
               </div>
-              <div className="mt-4 w-full rounded-xl bg-slate-50 p-3 text-center text-xs text-slate-500">
-                <p>
-                  <strong>Session ID:</strong> {activeSession.id}
-                </p>
-                <p className="mt-1 truncate">
-                  <strong>QR Token:</strong> {qrToken}
-                </p>
-                <p className="mt-1 flex items-center justify-center gap-1 text-emerald-600">
-                  <MapPin size={14} /> Bán kính GPS: {activeSession.allowedRadius}m
-                </p>
+
+              <div className="mt-4 w-full divide-y divide-slate-100 rounded-xl bg-slate-50 px-4 py-2 text-[13px] text-slate-600">
+                <div className="flex items-center justify-between py-2">
+                  <span>Bán kính GPS</span>
+                  <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-emerald-700">
+                    <MapPin size={14} /> {activeSession.allowedRadius} m
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-4 py-2">
+                  <span>Mã phiên</span>
+                  <span className="truncate font-medium tabular-nums text-slate-800">
+                    {activeSession.id.slice(0, 18)}…
+                  </span>
+                </div>
               </div>
+
+              {isMockMode && (
+                <button
+                  onClick={handleSimulateStudentScan}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                  <UserPlus size={15} /> Giả lập sinh viên quét QR
+                </button>
+              )}
             </>
           ) : (
-            <div className="py-24 text-center text-slate-400">
-              <Play size={40} className="mx-auto mb-3 opacity-40" />
-              <p className="font-medium text-slate-600">Chưa có phiên điểm danh</p>
-              <p className="mt-1 text-sm">
-                Bấm "MỞ PHIÊN ĐIỂM DANH LIVE" để chiếu QR động lên màn hình
+            <div className="py-20 text-center">
+              <p className="text-base font-semibold text-slate-800">
+                Phiên điểm danh chưa mở
+              </p>
+              <p className="mt-1 max-w-xs text-sm text-slate-500">
+                Chọn lớp học ở thanh trên và bấm Mở phiên điểm danh để phát mã QR động lên màn chiếu.
               </p>
             </div>
           )}
-        </div>
+        </section>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+        {/* Right: Realtime Attendance Feed */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Users className="text-blue-600" size={22} />
-              <h3 className="text-lg font-bold text-slate-800">
-                Sinh viên vừa điểm danh ({attendees.length})
-              </h3>
-            </div>
+            <h2 className="text-lg font-semibold tracking-[-0.01em] text-slate-900">
+              Danh sách có mặt ({attendees.length})
+            </h2>
             <button
               onClick={handleExportExcel}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              disabled={attendees.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
             >
-              <Download size={16} /> Xuất Excel
+              <Download size={15} /> Xuất Excel
             </button>
           </div>
 
           {attendees.length === 0 ? (
-            <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-slate-200 text-slate-400">
-              Đang chờ sinh viên quét mã QR trên Zalo Mini App...
+            <div className="flex h-72 items-center justify-center rounded-xl bg-slate-50 text-sm text-slate-500">
+              Đang chờ sinh viên quét mã QR trên Zalo Mini App…
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+                <thead className="border-b border-slate-200 text-[13px] font-semibold text-slate-600">
                   <tr>
-                    <th className="px-4 py-3">MSSV</th>
-                    <th className="px-4 py-3">Họ và Tên</th>
-                    <th className="px-4 py-3">Giờ Check-in</th>
-                    <th className="px-4 py-3">Khoảng cách GPS</th>
-                    <th className="px-4 py-3">Trạng thái</th>
+                    <th className="py-3 pr-4">MSSV</th>
+                    <th className="py-3 pr-4">Họ và tên</th>
+                    <th className="py-3 pr-4">Giờ điểm danh</th>
+                    <th className="py-3 pr-4">Khoảng cách</th>
+                    <th className="py-3">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {attendees.map((sv) => (
-                    <tr key={sv.studentId} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-bold text-blue-700">
+                    <tr key={sv.studentId} className="hover:bg-slate-50/70">
+                      <td className="py-3 pr-4 font-semibold tabular-nums text-[#0068ff]">
                         {sv.studentCode}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-800">
+                      <td className="py-3 pr-4 font-medium text-slate-900">
                         {sv.fullName}
                       </td>
-                      <td className="px-4 py-3 text-slate-500">
+                      <td className="py-3 pr-4 tabular-nums text-slate-600">
                         {new Date(sv.checkinTime).toLocaleTimeString('vi-VN')}
                       </td>
-                      <td className="px-4 py-3 font-medium text-emerald-600">
-                        {sv.distanceMeters}m
+                      <td className="py-3 pr-4 font-medium tabular-nums text-emerald-700">
+                        {sv.distanceMeters} m
                       </td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                          <CheckCircle2 size={12} /> Có mặt
+                      <td className="py-3">
+                        <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[13px] font-medium text-emerald-700">
+                          Có mặt
                         </span>
                       </td>
                     </tr>
@@ -323,7 +372,7 @@ export const LiveCheckinPage: React.FC = () => {
               </table>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
