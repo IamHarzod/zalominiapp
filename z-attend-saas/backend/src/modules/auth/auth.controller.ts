@@ -2,6 +2,8 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
+  Param,
   Body,
   UseGuards,
   HttpCode,
@@ -12,6 +14,7 @@ import { ZaloLoginDto } from './dto/zalo-login.dto';
 import { BindStudentProfileDto } from './dto/bind-student-profile.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
+import { User } from '../../entities';
 
 @Controller('api/v1/auth')
 export class AuthController {
@@ -73,6 +76,24 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async devLecturerLogin() {
     const result = await this.authService.devLecturerLogin();
+    return {
+      statusCode: HttpStatus.OK,
+      data: result,
+    };
+  }
+
+  /**
+   * 5. GIẢNG VIÊN / ADMIN: Mở khóa liên kết thiết bị Zalo khi sinh viên đổi điện thoại
+   * PATCH /api/v1/auth/admin/unlock-student/:studentId
+   */
+  @Patch('admin/unlock-student/:studentId')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async unlockStudentDevice(
+    @CurrentUser() requester: User,
+    @Param('studentId') studentId: string,
+  ) {
+    const result = await this.authService.unlockStudentDevice(requester, studentId);
     return {
       statusCode: HttpStatus.OK,
       data: result,

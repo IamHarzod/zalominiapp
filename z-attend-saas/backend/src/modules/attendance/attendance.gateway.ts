@@ -94,13 +94,15 @@ export class AttendanceGateway implements OnGatewayConnection, OnGatewayDisconne
 
     const rotate = async () => {
       const qrToken = this.generateSecureQrToken(sessionId);
-      await this.redisService.setQrToken(sessionId, qrToken, 10);
+      // Lưu Redis với TTL = 15s (chu kỳ xoay 10s + cửa sổ trễ 5s chống mạng lag)
+      await this.redisService.setQrToken(sessionId, qrToken, 15);
 
       const room = `session:${sessionId}`;
       this.server?.to(room).emit('qr_refresh', {
         sessionId,
         qrToken,
         expiresIn: 10,
+        graceWindow: 5,
         timestamp: Date.now(),
       });
       this.logger.debug(`[QR Ticker] Đã phát mã QR mới cho session ${sessionId}`);
@@ -140,6 +142,7 @@ export class AttendanceGateway implements OnGatewayConnection, OnGatewayDisconne
       fullName: string;
       checkinTime: Date;
       distanceMeters: number;
+      status?: string;
     },
   ) {
     const room = `session:${sessionId}`;

@@ -7,6 +7,7 @@ export interface StudentUser {
   fullName: string;
   schoolName?: string;
   administrativeClass?: string;
+  cohort?: string;
   phoneNumber: string;
   avatarUrl?: string;
   role: string;

@@ -24,6 +24,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 }) => {
   const [schoolName, setSchoolName] = useState('Trường Đại học Công nghệ Thông tin (UIT)');
   const [administrativeClass, setAdministrativeClass] = useState('');
+  const [cohort, setCohort] = useState('');
   const [studentCode, setStudentCode] = useState('');
   const [fullName, setFullName] = useState(defaultName);
   const [loading, setLoading] = useState(false);
@@ -43,11 +44,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     if (
       !schoolName.trim() ||
       !administrativeClass.trim() ||
+      !cohort.trim() ||
       !studentCode.trim() ||
       !fullName.trim()
     ) {
       openSnackbar({
-        text: 'Vui lòng khai báo đầy đủ Trường, Lớp, MSSV và Họ tên!',
+        text: 'Vui lòng khai báo đầy đủ Trường, Lớp, Khóa học, MSSV và Họ tên!',
         type: 'warning',
       });
       return;
@@ -61,6 +63,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         {
           schoolName: schoolName.trim(),
           administrativeClass: administrativeClass.trim(),
+          cohort: cohort.trim(),
           studentCode: studentCode.trim(),
           fullName: fullName.trim(),
           phoneToken,
@@ -128,15 +131,27 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </Select>
         </Box>
 
-        <Box>
-          <Text size="small" className="mb-1 font-medium text-slate-700">
-            Lớp sinh hoạt / Ngành
-          </Text>
-          <Input
-            placeholder="Ví dụ: KTPM2021"
-            value={administrativeClass}
-            onChange={(e) => setAdministrativeClass(e.target.value)}
-          />
+        <Box className="grid grid-cols-2 gap-2">
+          <Box>
+            <Text size="small" className="mb-1 font-medium text-slate-700">
+              Lớp sinh hoạt
+            </Text>
+            <Input
+              placeholder="VD: KTPM2021"
+              value={administrativeClass}
+              onChange={(e) => setAdministrativeClass(e.target.value)}
+            />
+          </Box>
+          <Box>
+            <Text size="small" className="mb-1 font-medium text-slate-700">
+              Khóa học
+            </Text>
+            <Input
+              placeholder="VD: K16, K23"
+              value={cohort}
+              onChange={(e) => setCohort(e.target.value)}
+            />
+          </Box>
         </Box>
 
         <Box>

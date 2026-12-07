@@ -53,6 +53,9 @@ export class AttendanceSession {
   @Column({ type: 'int', default: 30, name: 'allowed_radius' })
   allowedRadius: number;
 
+  @Column({ type: 'int', default: 15, name: 'late_threshold_minutes' })
+  lateThresholdMinutes: number;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

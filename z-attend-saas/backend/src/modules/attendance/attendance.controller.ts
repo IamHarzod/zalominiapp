@@ -11,6 +11,7 @@ import {
 import { AttendanceService } from './attendance.service';
 import { StartSessionDto } from './dto/start-session.dto';
 import { CheckInDto } from './dto/check-in.dto';
+import { ManualCheckInDto } from './dto/manual-check-in.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../../entities';
@@ -121,6 +122,22 @@ export class AttendanceController {
     return {
       statusCode: HttpStatus.CREATED,
       data: await this.attendanceService.enrollClass(studentId, classId),
+    };
+  }
+
+  /**
+   * GIẢNG VIÊN: Điểm danh tay dự phòng cho sinh viên lỗi GPS
+   * POST /api/v1/attendance/manual-check-in
+   */
+  @Post('manual-check-in')
+  @HttpCode(HttpStatus.CREATED)
+  async manualCheckIn(
+    @CurrentUser('id') lecturerId: string,
+    @Body() dto: ManualCheckInDto,
+  ) {
+    return {
+      statusCode: HttpStatus.CREATED,
+      data: await this.attendanceService.manualCheckIn(lecturerId, dto),
     };
   }
 }

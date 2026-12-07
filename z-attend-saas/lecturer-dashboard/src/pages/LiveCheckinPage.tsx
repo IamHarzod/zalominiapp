@@ -12,6 +12,7 @@ interface Attendee {
   fullName: string;
   checkinTime: string;
   distanceMeters: number;
+  status?: string;
 }
 
 interface LiveCheckinPageProps {
@@ -22,6 +23,10 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
   const [classrooms, setClassrooms] = useState<any[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [sessionNumber, setSessionNumber] = useState(12);
+  const [allowedRadius, setAllowedRadius] = useState(50);
+  const [lateThresholdMinutes, setLateThresholdMinutes] = useState(15);
+  const [manualStudentCode, setManualStudentCode] = useState('');
+  const [manualLoading, setManualLoading] = useState(false);
 
   const [activeSession, setActiveSession] = useState<any>(null);
   const [qrToken, setQrToken] = useState('');
@@ -113,7 +118,8 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
       setActiveSession({
         id: mockSessionId,
         className: cls?.name,
-        allowedRadius: cls?.allowedRadius || 50,
+        allowedRadius: Number(allowedRadius),
+        lateThresholdMinutes: Number(lateThresholdMinutes),
       });
       setQrToken(`QR_${mockSessionId.slice(0, 8)}_${Date.now().toString(36)}`);
       setCountdown(10);
@@ -128,7 +134,8 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
         sessionNumber: Number(sessionNumber),
         sessionLat: Number(cls?.defaultLat || 10.7769),
         sessionLong: Number(cls?.defaultLong || 106.7009),
-        allowedRadius: Number(cls?.allowedRadius || 50),
+        allowedRadius: Number(allowedRadius),
+        lateThresholdMinutes: Number(lateThresholdMinutes),
       });
       setActiveSession(res.data.data.session);
       setAttendees([]);
@@ -166,6 +173,41 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
       },
       ...prev,
     ]);
+  };
+
+  const handleManualCheckIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSession || !manualStudentCode.trim()) return;
+    const code = manualStudentCode.trim().toUpperCase();
+
+    if (isMockMode) {
+      setAttendees((prev) => [
+        {
+          studentId: `manual-${Date.now()}`,
+          studentCode: code,
+          fullName: `Sinh viên ${code} (Điểm danh tay)`,
+          checkinTime: new Date().toISOString(),
+          distanceMeters: 0,
+          status: 'PRESENT',
+        },
+        ...prev,
+      ]);
+      setManualStudentCode('');
+      return;
+    }
+
+    setManualLoading(true);
+    try {
+      await apiClient.post('/attendance/manual-check-in', {
+        sessionId: activeSession.id,
+        studentCode: code,
+      });
+      setManualStudentCode('');
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Không thể điểm danh tay.');
+    } finally {
+      setManualLoading(false);
+    }
   };
 
   const handleExportExcel = () => {
@@ -238,6 +280,44 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
               onChange={(e) => setSessionNumber(Number(e.target.value))}
               disabled={!!activeSession}
               className="mt-1 w-20 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium tabular-nums text-slate-900 focus:border-[#0068ff] focus:outline-none disabled:bg-slate-100"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="radius-input"
+              className="block text-[13px] font-medium text-slate-600"
+            >
+              Bán kính (m)
+            </label>
+            <input
+              id="radius-input"
+              type="number"
+              min={10}
+              max={500}
+              value={allowedRadius}
+              onChange={(e) => setAllowedRadius(Number(e.target.value))}
+              disabled={!!activeSession}
+              className="mt-1 w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium tabular-nums text-slate-900 focus:border-[#0068ff] focus:outline-none disabled:bg-slate-100"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="late-input"
+              className="block text-[13px] font-medium text-slate-600"
+            >
+              Muộn sau (phút)
+            </label>
+            <input
+              id="late-input"
+              type="number"
+              min={1}
+              max={180}
+              value={lateThresholdMinutes}
+              onChange={(e) => setLateThresholdMinutes(Number(e.target.value))}
+              disabled={!!activeSession}
+              className="mt-1 w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium tabular-nums text-slate-900 focus:border-[#0068ff] focus:outline-none disabled:bg-slate-100"
             />
           </div>
 
@@ -317,17 +397,37 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
 
         {/* Right: Realtime Attendance Feed */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold tracking-[-0.01em] text-slate-900">
               Danh sách có mặt ({attendees.length})
             </h2>
-            <button
-              onClick={handleExportExcel}
-              disabled={attendees.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-            >
-              <Download size={15} /> Xuất Excel
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeSession && (
+                <form onSubmit={handleManualCheckIn} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nhập MSSV điểm danh tay…"
+                    value={manualStudentCode}
+                    onChange={(e) => setManualStudentCode(e.target.value)}
+                    className="w-48 rounded-lg border border-slate-300 px-3 py-1.5 text-[13px] text-slate-900 focus:border-[#0068ff] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={manualLoading || !manualStudentCode.trim()}
+                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-40"
+                  >
+                    Duyệt tay
+                  </button>
+                </form>
+              )}
+              <button
+                onClick={handleExportExcel}
+                disabled={attendees.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
+              >
+                <Download size={15} /> Xuất Excel
+              </button>
+            </div>
           </div>
 
           {attendees.length === 0 ? (
@@ -362,8 +462,14 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
                         {sv.distanceMeters} m
                       </td>
                       <td className="py-3">
-                        <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[13px] font-medium text-emerald-700">
-                          Có mặt
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-medium ${
+                            sv.status === 'LATE'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {sv.status === 'LATE' ? 'Đi muộn' : 'Có mặt'}
                         </span>
                       </td>
                     </tr>

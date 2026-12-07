@@ -47,6 +47,9 @@ export class User {
   @Column({ type: 'varchar', length: 100, nullable: true, name: 'administrative_class' })
   administrativeClass: string | null;
 
+  @Column({ type: 'varchar', length: 50, nullable: true, name: 'cohort' })
+  cohort: string | null;
+
   @Column({ type: 'varchar', length: 500, nullable: true, name: 'avatar_url' })
   avatarUrl: string | null;
 

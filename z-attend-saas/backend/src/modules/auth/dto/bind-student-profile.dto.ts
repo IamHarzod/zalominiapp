@@ -9,6 +9,10 @@ export class BindStudentProfileDto {
   @IsString()
   administrativeClass: string;
 
+  @IsNotEmpty({ message: 'cohort (Khóa học) không được để trống' })
+  @IsString()
+  cohort: string;
+
   @IsNotEmpty({ message: 'studentCode (Mã số sinh viên) không được để trống' })
   @IsString()
   @Length(4, 20, { message: 'MSSV phải có độ dài từ 4 đến 20 ký tự' })

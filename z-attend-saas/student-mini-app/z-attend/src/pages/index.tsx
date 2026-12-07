@@ -152,8 +152,9 @@ export default function HomePage() {
         duration: 4000,
       });
     } catch (error: any) {
+      const errData = error?.response?.data;
       const errMsg =
-        error?.response?.data?.message ||
+        errData?.message ||
         'Điểm danh thất bại. Vui lòng kiểm tra mã QR hoặc vị trí GPS!';
       setLastCheckin({
         isSuccess: false,
@@ -167,6 +168,9 @@ export default function HomePage() {
         type: 'error',
         duration: 5000,
       });
+      if (errData?.error === 'NOT_ENROLLED') {
+        setShowEnrollModal(true);
+      }
     } finally {
       setIsScanning(false);
     }
@@ -259,7 +263,9 @@ export default function HomePage() {
               {user.fullName}
             </Text.Title>
             <Text size="xxSmall" className="mt-0.5 text-blue-100">
-              {user.schoolName || 'Sinh viên'} {user.administrativeClass ? `• Lớp ${user.administrativeClass}` : ''}
+              {user.schoolName || 'Sinh viên'}
+              {user.administrativeClass ? ` • Lớp ${user.administrativeClass}` : ''}
+              {user.cohort ? ` (${user.cohort})` : ''}
             </Text>
             <Box className="mt-1.5 flex items-center space-x-2">
               <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">

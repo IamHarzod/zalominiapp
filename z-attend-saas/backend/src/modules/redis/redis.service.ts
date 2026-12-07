@@ -36,41 +36,54 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Lưu Token QR Code với thời gian sống (TTL mặc định 10s)
+   * Lưu Token QR Code với cửa sổ trễ 5s (TTL = 15s cho chu kỳ xoay 10s)
+   * Giúp token hiện tại và token liền trước cùng hợp lệ trong 5s chuyển giao
    */
-  async setQrToken(sessionId: string, qrToken: string, ttlSeconds = 10): Promise<void> {
-    const key = `session:${sessionId}:qr`;
-    await this.client.set(key, qrToken, 'EX', ttlSeconds);
+  async setQrToken(sessionId: string, qrToken: string, ttlSeconds = 15): Promise<void> {
+    const tokenKey = `session:${sessionId}:qr:${qrToken}`;
+    const latestKey = `session:${sessionId}:qr:latest`;
+    await Promise.all([
+      this.client.set(tokenKey, '1', 'EX', ttlSeconds),
+      this.client.set(latestKey, qrToken, 'EX', ttlSeconds),
+    ]);
   }
 
   /**
-   * Lấy Token QR Code hiện tại của phiên
+   * Kiểm tra qrToken có còn nằm trong cửa sổ hợp lệ (TTL 15s) hay không
+   */
+  async isValidQrToken(sessionId: string, qrToken: string): Promise<boolean> {
+    const tokenKey = `session:${sessionId}:qr:${qrToken}`;
+    const exists = await this.client.exists(tokenKey);
+    return exists === 1;
+  }
+
+  /**
+   * Lấy Token QR Code mới nhất của phiên (dùng cho màn chiếu mới join)
    */
   async getQrToken(sessionId: string): Promise<string | null> {
-    const key = `session:${sessionId}:qr`;
-    return this.client.get(key);
+    const latestKey = `session:${sessionId}:qr:latest`;
+    return this.client.get(latestKey);
   }
 
   /**
-   * Xóa Token QR Code khi kết thúc phiên
+   * Xóa toàn bộ Token QR Code khi kết thúc phiên
    */
   async deleteQrToken(sessionId: string): Promise<void> {
-    const key = `session:${sessionId}:qr`;
-    await this.client.del(key);
+    const pattern = `session:${sessionId}:qr:*`;
+    const keys = await this.client.keys(pattern);
+    if (keys.length > 0) {
+      await this.client.del(...keys);
+    }
   }
 
   /**
    * Khóa phân tán chống spam (Distributed Lock)
-   * Trả về true nếu lấy được khóa, false nếu đang bị request khác giữ
    */
   async acquireLock(lockKey: string, ttlSeconds = 3): Promise<boolean> {
     const result = await this.client.set(lockKey, 'LOCKED', 'EX', ttlSeconds, 'NX');
     return result === 'OK';
   }
 
-  /**
-   * Xóa khóa khi xử lý xong
-   */
   async releaseLock(lockKey: string): Promise<void> {
     await this.client.del(lockKey);
   }

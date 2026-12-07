@@ -24,6 +24,7 @@ import { RedisService } from '../redis/redis.service';
 import { AttendanceGateway } from './attendance.gateway';
 import { StartSessionDto } from './dto/start-session.dto';
 import { CheckInDto } from './dto/check-in.dto';
+import { ManualCheckInDto } from './dto/manual-check-in.dto';
 import { calculateHaversineDistance } from './utils/haversine.util';
 
 @Injectable()
@@ -72,7 +73,8 @@ export class AttendanceService {
     }
 
     // 3. Khởi tạo phiên mới
-    const allowedRadius = dto.allowedRadius || classroom.allowedRadius || 30;
+    const allowedRadius = dto.allowedRadius || classroom.allowedRadius || 50;
+    const lateThresholdMinutes = dto.lateThresholdMinutes ?? 15;
     const newSession = this.sessionRepository.create({
       classId: dto.classId,
       sessionNumber: dto.sessionNumber,
@@ -81,12 +83,13 @@ export class AttendanceService {
       sessionLat: dto.sessionLat,
       sessionLong: dto.sessionLong,
       allowedRadius,
+      lateThresholdMinutes,
     });
 
     const savedSession = await this.sessionRepository.save(newSession);
     this.logger.log(`Giảng viên ${lecturerId} đã mở phiên điểm danh ${savedSession.id} cho lớp ${classroom.name}`);
 
-    // 4. Kích hoạt phát QR động mỗi 10 giây qua WebSocket & Redis
+    // 4. Kích hoạt phát QR động mỗi 10 giây qua WebSocket & Redis (TTL 15s)
     await this.attendanceGateway.startQrRotation(savedSession.id);
 
     return {
@@ -100,6 +103,7 @@ export class AttendanceService {
         sessionLat: savedSession.sessionLat,
         sessionLong: savedSession.sessionLong,
         allowedRadius: savedSession.allowedRadius,
+        lateThresholdMinutes: savedSession.lateThresholdMinutes,
         status: savedSession.status,
       },
     };
@@ -174,9 +178,25 @@ export class AttendanceService {
         throw new BadRequestException('Phiên điểm danh này đã kết thúc hoặc bị hủy.');
       }
 
-      // 3. BẪY GIAN LẬN LỚP 1: Kiểm tra QR Token trên Redis (Hiệu lực đúng 10s)
-      const currentQrToken = await this.redisService.getQrToken(dto.sessionId);
-      if (!currentQrToken || currentQrToken !== dto.qrToken) {
+      // 2.5. BẮT BUỘC GHI DANH LỚP: Kiểm tra sinh viên có nằm trong danh sách lớp không
+      const enrollment = await this.enrollmentRepository.findOne({
+        where: {
+          classId: session.classId,
+          studentId: studentUser.id,
+          status: EnrollmentStatus.ENROLLED,
+        },
+      });
+      if (!enrollment) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          error: 'NOT_ENROLLED',
+          message: 'Bạn chưa đăng ký vào lớp học phần này. Vui lòng đăng ký lớp trước khi điểm danh!',
+        });
+      }
+
+      // 3. BẪY GIAN LẬN LỚP 1: Kiểm tra QR Token trên Redis (chu kỳ 10s + cửa sổ trễ 5s = TTL 15s)
+      const isValidQr = await this.redisService.isValidQrToken(dto.sessionId, dto.qrToken);
+      if (!isValidQr) {
         throw new BadRequestException(
           'Mã QR đã hết hạn hoặc không hợp lệ. Vui lòng quét lại mã QR mới hiển thị trên màn chiếu!',
         );
@@ -210,7 +230,14 @@ export class AttendanceService {
         throw new ConflictException('Bạn đã điểm danh thành công trong buổi học này rồi.');
       }
 
-      // 6. Ghi nhận kết quả điểm danh vào cơ sở dữ liệu
+      // 6. Tự động phân loại PRESENT / LATE theo ngưỡng phút của phiên
+      const elapsedMinutes =
+        (Date.now() - new Date(session.startTime).getTime()) / (1000 * 60);
+      const lateThreshold = session.lateThresholdMinutes || 15;
+      const attendanceStatus =
+        elapsedMinutes > lateThreshold ? AttendanceStatus.LATE : AttendanceStatus.PRESENT;
+
+      // 7. Ghi nhận kết quả điểm danh vào cơ sở dữ liệu
       const record = this.recordRepository.create({
         sessionId: dto.sessionId,
         studentId: studentUser.id,
@@ -218,26 +245,30 @@ export class AttendanceService {
         clientLat: dto.clientLat,
         clientLong: dto.clientLong,
         distanceMeters,
-        status: AttendanceStatus.PRESENT,
+        status: attendanceStatus,
       });
 
       const savedRecord = await this.recordRepository.save(record);
       this.logger.log(
-        `✅ ĐIỂM DANH THÀNH CÔNG: SV ${studentUser.studentCode} | Khoảng cách: ${distanceMeters}m | Thời gian: ${savedRecord.checkinTime}`,
+        `✅ ĐIỂM DANH THÀNH CÔNG (${attendanceStatus}): SV ${studentUser.studentCode} | Khoảng cách: ${distanceMeters}m`,
       );
 
-      // 7. Bắn thông báo Realtime lên màn chiếu của Giảng viên qua WebSocket
+      // 8. Bắn thông báo Realtime lên màn chiếu của Giảng viên qua WebSocket
       this.attendanceGateway.notifyStudentCheckin(dto.sessionId, {
         studentId: studentUser.id,
         studentCode: studentUser.studentCode || '',
         fullName: studentUser.fullName,
         checkinTime: savedRecord.checkinTime,
         distanceMeters,
+        status: savedRecord.status,
       });
 
       return {
         success: true,
-        message: 'Điểm danh thành công!',
+        message:
+          attendanceStatus === AttendanceStatus.LATE
+            ? 'Điểm danh thành công (Đi muộn)!'
+            : 'Điểm danh thành công!',
         record: {
           id: savedRecord.id,
           checkinTime: savedRecord.checkinTime,
@@ -417,6 +448,63 @@ export class AttendanceService {
     return {
       message: `Đăng ký lớp "${cls.name}" thành công!`,
       classId: cls.id,
+    };
+  }
+
+  /**
+   * 8. GIẢNG VIÊN: Điểm danh tay dự phòng cho sinh viên mất sóng / lỗi GPS
+   */
+  async manualCheckIn(lecturerId: string, dto: ManualCheckInDto) {
+    const session = await this.sessionRepository.findOne({
+      where: { id: dto.sessionId },
+      relations: { classroom: true },
+    });
+    if (!session) {
+      throw new NotFoundException('Không tìm thấy phiên điểm danh.');
+    }
+    if (session.classroom.lecturerId !== lecturerId) {
+      throw new ForbiddenException('Bạn không có quyền điểm danh tay cho lớp học này.');
+    }
+
+    const cleanCode = dto.studentCode.trim().toUpperCase();
+    const student = await this.userRepository.findOne({
+      where: { studentCode: cleanCode },
+    });
+    if (!student) {
+      throw new NotFoundException(`Không tìm thấy sinh viên với MSSV "${cleanCode}".`);
+    }
+
+    const existing = await this.recordRepository.findOne({
+      where: { sessionId: session.id, studentId: student.id },
+    });
+    if (existing) {
+      throw new ConflictException(`Sinh viên ${cleanCode} đã được điểm danh trong buổi này.`);
+    }
+
+    const status = dto.status || AttendanceStatus.PRESENT;
+    const record = this.recordRepository.create({
+      sessionId: session.id,
+      studentId: student.id,
+      checkinTime: new Date(),
+      clientLat: session.sessionLat,
+      clientLong: session.sessionLong,
+      distanceMeters: 0,
+      status,
+    });
+    const saved = await this.recordRepository.save(record);
+
+    this.attendanceGateway.notifyStudentCheckin(session.id, {
+      studentId: student.id,
+      studentCode: student.studentCode || cleanCode,
+      fullName: student.fullName,
+      checkinTime: saved.checkinTime,
+      distanceMeters: 0,
+      status: saved.status,
+    });
+
+    return {
+      message: `Đã điểm danh tay thành công cho SV ${student.fullName} (${cleanCode}).`,
+      record: saved,
     };
   }
 }

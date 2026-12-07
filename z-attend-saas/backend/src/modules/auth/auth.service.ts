@@ -49,6 +49,7 @@ export class AuthService {
         fullName: user.fullName,
         schoolName: user.schoolName,
         administrativeClass: user.administrativeClass,
+        cohort: user.cohort,
         phoneNumber: user.phoneNumber,
         avatarUrl: user.avatarUrl,
         role: user.role,
@@ -160,7 +161,7 @@ export class AuthService {
       });
     }
 
-    // 3. Khởi tạo tài khoản Sinh viên mới (Khóa cứng vĩnh viễn + Lưu Trường & Lớp)
+    // 3. Khởi tạo tài khoản Sinh viên mới (Khóa cứng vĩnh viễn + Lưu Trường, Lớp & Khóa)
     const newUser = this.userRepository.create({
       zaloUserId: tempUser.zaloUserId,
       studentCode: cleanStudentCode,
@@ -168,6 +169,7 @@ export class AuthService {
       fullName: cleanFullName,
       schoolName: dto.schoolName.trim(),
       administrativeClass: dto.administrativeClass.trim().toUpperCase(),
+      cohort: dto.cohort.trim().toUpperCase(),
       role: UserRole.STUDENT,
       status: UserStatus.ACTIVE,
     });
@@ -201,6 +203,7 @@ export class AuthService {
       fullName: user.fullName,
       schoolName: user.schoolName,
       administrativeClass: user.administrativeClass,
+      cohort: user.cohort,
       phoneNumber: user.phoneNumber,
       avatarUrl: user.avatarUrl,
       role: user.role,
@@ -229,5 +232,32 @@ export class AuthService {
     }
 
     return this.generateAuthTokens(lecturer);
+  }
+
+  /**
+   * 5. GIẢNG VIÊN / ADMIN: Mở khóa liên kết thiết bị Zalo khi sinh viên đổi điện thoại thật
+   */
+  async unlockStudentDevice(requester: User, studentId: string) {
+    if (requester.role !== UserRole.LECTURER && requester.role !== UserRole.ADMIN) {
+      throw new UnauthorizedException('Chỉ Giảng viên hoặc Quản trị viên mới có quyền mở khóa liên kết.');
+    }
+
+    const student = await this.userRepository.findOne({ where: { id: studentId } });
+    if (!student || student.role !== UserRole.STUDENT) {
+      throw new BadRequestException('Không tìm thấy hồ sơ sinh viên cần mở khóa.');
+    }
+
+    student.zaloUserId = `unlocked_${student.id}_${Date.now()}`;
+    student.status = UserStatus.PENDING;
+    await this.userRepository.save(student);
+
+    this.logger.log(
+      `Giảng viên/Admin ${requester.fullName} đã mở khóa liên kết Zalo cho SV ${student.studentCode}`,
+    );
+
+    return {
+      message: `Đã mở khóa liên kết thiết bị cho sinh viên ${student.fullName} (${student.studentCode}). Sinh viên có thể đăng nhập lại trên máy mới.`,
+      studentId: student.id,
+    };
   }
 }

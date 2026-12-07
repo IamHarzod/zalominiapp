@@ -27,4 +27,10 @@ export class StartSessionDto {
   @Min(5, { message: 'Bán kính tối thiểu là 5 mét' })
   @Max(500, { message: 'Bán kính tối đa là 500 mét' })
   allowedRadius?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1, { message: 'Ngưỡng đi muộn tối thiểu là 1 phút' })
+  @Max(180, { message: 'Ngưỡng đi muộn tối đa là 180 phút' })
+  lateThresholdMinutes?: number;
 }
