@@ -91,8 +91,7 @@ export class LeaveRequestsService {
       ? imageBase64.startsWith('data:')
         ? imageBase64
         : `data:${mimeType};base64,${imageBase64}`
-      : dto.evidenceImageUrl ||
-        'https://placehold.co/600x400/e2e8f0/1e293b?text=Giay+Kham+Benh';
+      : dto.evidenceImageUrl || '';
 
     // 5. Lưu đơn vào DB
     const leaveRequest = this.leaveRepository.create({

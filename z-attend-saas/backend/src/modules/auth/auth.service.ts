@@ -12,6 +12,7 @@ import { User, UserRole, UserStatus } from '../../entities';
 import { ZaloService } from '../zalo/zalo.service';
 import { ZaloLoginDto } from './dto/zalo-login.dto';
 import { BindStudentProfileDto } from './dto/bind-student-profile.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
 export class AuthService {
@@ -121,8 +122,11 @@ export class AuthService {
     const cleanStudentCode = dto.studentCode.trim().toUpperCase();
     const cleanFullName = dto.fullName.trim();
 
-    // 1. Giải mã số điện thoại từ Zalo Phone Token
-    const phoneNumber = await this.zaloService.getPhoneNumber(dto.phoneToken, '');
+    // 1. Giải mã số điện thoại từ Zalo Phone Token (kèm Access Token thật của người dùng)
+    const phoneNumber = await this.zaloService.getPhoneNumber(
+      dto.phoneToken,
+      dto.zaloAccessToken || '',
+    );
 
     // 2. Bẫy lỗi gian lận: Kiểm tra tam giác định danh độc nhất
     // 2.1. Zalo ID đã bị bind chưa?
@@ -138,10 +142,17 @@ export class AuthService {
     }
 
     // 2.2. MSSV đã bị ai chiếm trước chưa?
+    // (Nếu là hồ sơ PENDING do Giảng viên Import Excel trước hoặc vừa được mở khóa thiết bị thì cho phép liên kết vào chính hồ sơ đó)
     const existingStudentCode = await this.userRepository.findOne({
       where: { studentCode: cleanStudentCode },
     });
-    if (existingStudentCode) {
+    const isClaimablePreImported =
+      existingStudentCode &&
+      (existingStudentCode.status === UserStatus.PENDING ||
+        existingStudentCode.zaloUserId.startsWith('pending_') ||
+        existingStudentCode.zaloUserId.startsWith('unlocked_'));
+
+    if (existingStudentCode && !isClaimablePreImported) {
       throw new ConflictException({
         statusCode: 409,
         error: 'IDENTITY_ALREADY_BOUND',
@@ -153,7 +164,10 @@ export class AuthService {
     const existingPhone = await this.userRepository.findOne({
       where: { phoneNumber },
     });
-    if (existingPhone) {
+    if (
+      existingPhone &&
+      (!isClaimablePreImported || existingPhone.id !== existingStudentCode.id)
+    ) {
       throw new ConflictException({
         statusCode: 409,
         error: 'IDENTITY_ALREADY_BOUND',
@@ -161,20 +175,32 @@ export class AuthService {
       });
     }
 
-    // 3. Khởi tạo tài khoản Sinh viên mới (Khóa cứng vĩnh viễn + Lưu Trường, Lớp & Khóa)
-    const newUser = this.userRepository.create({
-      zaloUserId: tempUser.zaloUserId,
-      studentCode: cleanStudentCode,
-      phoneNumber,
-      fullName: cleanFullName,
-      schoolName: dto.schoolName.trim(),
-      administrativeClass: dto.administrativeClass.trim().toUpperCase(),
-      cohort: dto.cohort.trim().toUpperCase(),
-      role: UserRole.STUDENT,
-      status: UserStatus.ACTIVE,
-    });
-
-    const savedUser = await this.userRepository.save(newUser);
+    // 3. Khởi tạo hoặc cập nhật hồ sơ Sinh viên (Khóa cứng vĩnh viễn + Lưu Trường, Lớp & Khóa)
+    let savedUser: User;
+    if (isClaimablePreImported && existingStudentCode) {
+      existingStudentCode.zaloUserId = tempUser.zaloUserId;
+      existingStudentCode.phoneNumber = phoneNumber;
+      existingStudentCode.fullName = cleanFullName;
+      existingStudentCode.schoolName = dto.schoolName.trim();
+      existingStudentCode.administrativeClass = dto.administrativeClass.trim().toUpperCase();
+      existingStudentCode.cohort = dto.cohort.trim().toUpperCase();
+      existingStudentCode.role = UserRole.STUDENT;
+      existingStudentCode.status = UserStatus.ACTIVE;
+      savedUser = await this.userRepository.save(existingStudentCode);
+    } else {
+      const newUser = this.userRepository.create({
+        zaloUserId: tempUser.zaloUserId,
+        studentCode: cleanStudentCode,
+        phoneNumber,
+        fullName: cleanFullName,
+        schoolName: dto.schoolName.trim(),
+        administrativeClass: dto.administrativeClass.trim().toUpperCase(),
+        cohort: dto.cohort.trim().toUpperCase(),
+        role: UserRole.STUDENT,
+        status: UserStatus.ACTIVE,
+      });
+      savedUser = await this.userRepository.save(newUser);
+    }
     this.logger.log(
       `Đã khóa cứng thành công Sinh viên: ${savedUser.fullName} | MSSV: ${savedUser.studentCode} | ZaloID: ${savedUser.zaloUserId} | SĐT: ${savedUser.phoneNumber}`,
     );
@@ -209,6 +235,69 @@ export class AuthService {
       role: user.role,
       status: user.status,
       createdAt: user.createdAt,
+    };
+  }
+
+  /**
+   * 3.5. API: Cập nhật thông tin cá nhân (Sinh viên bị khóa cứng MSSV, SĐT, Zalo ID; Giảng viên được sửa SĐT)
+   */
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) {
+      throw new UnauthorizedException('Không tìm thấy thông tin tài khoản.');
+    }
+
+    if (dto.fullName !== undefined && dto.fullName.trim()) {
+      user.fullName = dto.fullName.trim();
+    }
+    if (dto.schoolName !== undefined) {
+      user.schoolName = dto.schoolName.trim() || null;
+    }
+    if (dto.avatarUrl !== undefined) {
+      user.avatarUrl = dto.avatarUrl.trim() || null;
+    }
+
+    if (user.role === UserRole.STUDENT) {
+      // Sinh viên chỉ được sửa Lớp hành chính & Khóa học; MSSV, SĐT và Zalo ID khóa cứng chống gian lận
+      if (dto.administrativeClass !== undefined) {
+        user.administrativeClass =
+          dto.administrativeClass.trim().toUpperCase() || null;
+      }
+      if (dto.cohort !== undefined) {
+        user.cohort = dto.cohort.trim().toUpperCase() || null;
+      }
+    } else {
+      // Giảng viên / Admin được phép cập nhật SĐT (kiểm tra không trùng)
+      if (dto.phoneNumber !== undefined && dto.phoneNumber.trim()) {
+        const cleanPhone = dto.phoneNumber.trim();
+        if (cleanPhone !== user.phoneNumber) {
+          const existingPhone = await this.userRepository.findOne({
+            where: { phoneNumber: cleanPhone },
+          });
+          if (existingPhone && existingPhone.id !== user.id) {
+            throw new ConflictException(
+              `Số điện thoại "${cleanPhone}" đã được sử dụng bởi tài khoản khác.`,
+            );
+          }
+          user.phoneNumber = cleanPhone;
+        }
+      }
+    }
+
+    const saved = await this.userRepository.save(user);
+    return {
+      id: saved.id,
+      zaloUserId: saved.zaloUserId,
+      studentCode: saved.studentCode,
+      fullName: saved.fullName,
+      schoolName: saved.schoolName,
+      administrativeClass: saved.administrativeClass,
+      cohort: saved.cohort,
+      phoneNumber: saved.phoneNumber,
+      avatarUrl: saved.avatarUrl,
+      role: saved.role,
+      status: saved.status,
+      createdAt: saved.createdAt,
     };
   }
 

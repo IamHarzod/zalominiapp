@@ -26,7 +26,7 @@ export class ZaloService {
    * Tính mã băm HMAC-SHA256 làm chứng chỉ xác thực gọi Server-to-Server
    */
   private generateAppSecretProof(accessToken: string): string {
-    if (!this.appSecret) return '';
+    if (!this.appSecret || this.appSecret.startsWith('your_')) return '';
     return crypto.createHmac('sha256', this.appSecret).update(accessToken).digest('hex');
   }
 
@@ -41,7 +41,7 @@ export class ZaloService {
       return {
         zaloUserId: `zalo_${mockId}`,
         name: `Sinh viên Test (${mockId})`,
-        avatarUrl: 'https://zalo-api.zalopay.vn/static/images/avatar.png',
+        avatarUrl: undefined,
       };
     }
 
@@ -50,13 +50,27 @@ export class ZaloService {
       const appSecretProof = this.generateAppSecretProof(accessToken);
       const url = 'https://graph.zalo.me/v2.0/me?fields=id,name,picture';
 
-      const response = await axios.get(url, {
+      let response = await axios.get(url, {
         headers: {
           access_token: accessToken,
           ...(appSecretProof ? { appsecret_proof: appSecretProof } : {}),
         },
         timeout: 10000,
       });
+
+      // Nếu App Secret trên .env không khớp Mini App (khi tắt bắt buộc appsecret_proof trên Zalo Dev),
+      // tự động thử gọi lại chỉ với access_token
+      if (response.data?.error && appSecretProof) {
+        this.logger.warn(
+          `Zalo Graph API lỗi khi gửi appsecret_proof (${JSON.stringify(response.data)}), thử lại không dùng appsecret_proof...`,
+        );
+        response = await axios.get(url, {
+          headers: {
+            access_token: accessToken,
+          },
+          timeout: 10000,
+        });
+      }
 
       if (response.data?.error) {
         this.logger.error(`Zalo Graph API Error: ${JSON.stringify(response.data)}`);

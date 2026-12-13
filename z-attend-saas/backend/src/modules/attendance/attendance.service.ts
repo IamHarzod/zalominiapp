@@ -396,11 +396,9 @@ export class AttendanceService {
   async getMyEnrolledClasses(studentId: string) {
     const enrolls = await this.enrollmentRepository.find({
       where: { studentId, status: EnrollmentStatus.ENROLLED },
-      relations: { classEntity: { lecturer: true } } as any,
       order: { enrolledAt: 'DESC' },
     });
 
-    // Fallback load classroom info safely
     const result: any[] = [];
     for (const e of enrolls) {
       const cls = await this.classroomRepository.findOne({

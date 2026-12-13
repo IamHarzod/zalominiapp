@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, Length } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, Length } from 'class-validator';
 
 export class BindStudentProfileDto {
   @IsNotEmpty({ message: 'schoolName (Trường đang theo học) không được để trống' })
@@ -25,4 +25,8 @@ export class BindStudentProfileDto {
   @IsNotEmpty({ message: 'fullName không được để trống' })
   @IsString()
   fullName: string;
+
+  @IsOptional()
+  @IsString()
+  zaloAccessToken?: string;
 }

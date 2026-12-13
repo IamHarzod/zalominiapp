@@ -12,6 +12,7 @@ import {
 import { AuthService } from './auth.service';
 import { ZaloLoginDto } from './dto/zalo-login.dto';
 import { BindStudentProfileDto } from './dto/bind-student-profile.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { User } from '../../entities';
@@ -62,6 +63,24 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async getProfile(@CurrentUser('id') userId: string) {
     const result = await this.authService.getProfile(userId);
+    return {
+      statusCode: HttpStatus.OK,
+      data: result,
+    };
+  }
+
+  /**
+   * 3.5. API Cập nhật thông tin cá nhân
+   * PATCH /api/v1/auth/profile
+   */
+  @Patch('profile')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async updateProfile(
+    @CurrentUser('id') userId: string,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    const result = await this.authService.updateProfile(userId, dto);
     return {
       statusCode: HttpStatus.OK,
       data: result,

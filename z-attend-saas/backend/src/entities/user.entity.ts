@@ -50,7 +50,7 @@ export class User {
   @Column({ type: 'varchar', length: 50, nullable: true, name: 'cohort' })
   cohort: string | null;
 
-  @Column({ type: 'varchar', length: 500, nullable: true, name: 'avatar_url' })
+  @Column({ type: 'longtext', nullable: true, name: 'avatar_url' })
   avatarUrl: string | null;
 
   @Column({
