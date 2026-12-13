@@ -1,21 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Header, Icon, Page, Select, Text } from 'zmp-ui';
-import { AppBottomNavigation } from '@/components/bottom-nav';
+import { useAtom } from 'jotai';
+import { myClassesAtom } from '@/state/auth.state';
 import apiService from '@/services/api.service';
 
 const { Option } = Select;
+const dateFormatter = new Intl.DateTimeFormat('vi-VN');
 
 export default function HistoryPage() {
   const [selectedClass, setSelectedClass] = useState('ALL');
   const [records, setRecords] = useState<any[]>([]);
-  const [classes, setClasses] = useState<any[]>([]);
+  const [classes, setClasses] = useAtom(myClassesAtom);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const [histRes, clsRes] = await Promise.all([
           apiService.get('/attendance/my-history'),
-          apiService.get('/classes'),
+          apiService.get('/attendance/my-classes'),
         ]);
         setRecords(histRes.data.data || []);
         setClasses(clsRes.data.data || []);
@@ -26,139 +28,248 @@ export default function HistoryPage() {
     fetchData();
   }, []);
 
-  const filteredRecords =
-    selectedClass === 'ALL'
-      ? records
-      : records.filter((r) => r.session?.classId === selectedClass);
+  const {
+    filteredRecords,
+    presentCount,
+    lateCount,
+    absentCount,
+    progressPercent,
+    presentPct,
+    latePct,
+    absentPct,
+  } = useMemo(() => {
+    const filtered: any[] = [];
+    let present = 0;
+    let late = 0;
+    let absent = 0;
 
-  const presentCount = filteredRecords.filter((r) => r.status === 'PRESENT').length;
-  const lateCount = filteredRecords.filter((r) => r.status === 'LATE').length;
-  const absentCount = filteredRecords.filter((r) => r.status === 'ABSENT').length;
+    for (const r of records) {
+      if (selectedClass !== 'ALL' && r.session?.classId !== selectedClass) {
+        continue;
+      }
+      filtered.push(r);
+      if (r.status === 'PRESENT') present++;
+      else if (r.status === 'LATE') late++;
+      else if (r.status === 'ABSENT') absent++;
+    }
 
-  const activeClassRisk =
-    classes.find((c) => c.id === selectedClass)?.aiRiskLevel || 'SAFE';
+    const total = filtered.length;
+    return {
+      filteredRecords: filtered,
+      presentCount: present,
+      lateCount: late,
+      absentCount: absent,
+      progressPercent:
+        total > 0 ? Math.round(((present + late) / total) * 100) : 100,
+      presentPct: total > 0 ? (present / total) * 100 : 100,
+      latePct: total > 0 ? (late / total) * 100 : 0,
+      absentPct: total > 0 ? (absent / total) * 100 : 0,
+    };
+  }, [records, selectedClass]);
+
+  const activeClassRisk = useMemo(
+    () => classes.find((c) => c.id === selectedClass)?.aiRiskLevel || 'SAFE',
+    [classes, selectedClass],
+  );
 
   const getRiskBadge = (level: string) => {
     if (level === 'CRITICAL') {
       return (
-        <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-700">
-          ⚠️ Nguy cơ Cấm thi (CRITICAL)
+        <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2.5 py-1 text-[13px] font-semibold text-rose-700">
+          <Icon icon="zi-warning-solid" size={14} aria-hidden="true" />
+          Nguy cơ cấm thi
         </span>
       );
     }
     if (level === 'WARNING') {
       return (
-        <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">
-          ⚡ Cần lưu ý (WARNING)
+        <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2.5 py-1 text-[13px] font-semibold text-amber-700">
+          <Icon icon="zi-warning" size={14} aria-hidden="true" />
+          Cần lưu ý
         </span>
       );
     }
     return (
-      <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">
-        ✅ Chuyên cần Tốt (SAFE)
+      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 text-[13px] font-semibold text-emerald-700">
+        <Icon icon="zi-check-circle-solid" size={14} aria-hidden="true" />
+        Chuyên cần tốt
       </span>
     );
   };
 
-  const progressPercent =
-    filteredRecords.length > 0
-      ? Math.round(((presentCount + lateCount) / filteredRecords.length) * 100)
-      : 100;
+  const getStatusLabel = (status: string) => {
+    if (status === 'PRESENT') return 'Có mặt';
+    if (status === 'LATE') return 'Đi muộn';
+    if (status === 'EXCUSED') return 'Có phép';
+    return 'Vắng';
+  };
 
   return (
-    <Page className="bg-slate-50 pb-20">
-      <Header title="Lịch sử Chuyên cần" showBackIcon={false} />
+    <Page className="bg-[#f8fafc] pb-24">
+      <Header
+        title="Lịch sử chuyên cần"
+        showBackIcon={false}
+        className="zaui-header-white"
+      />
 
-      <Box className="space-y-4 px-4 pt-16">
-        {/* Thanh tiến trình cảnh báo nguy cơ cấm thi (ai_risk_level) */}
-        <Box className="rounded-2xl bg-white p-4 shadow-sm">
-          <Box className="flex items-center justify-between">
-            <Text.Title size="small" className="font-bold text-slate-800">
-              Cảnh báo Cấm thi AI
-            </Text.Title>
+      <Box
+        className="space-y-4"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 52px)' }}
+      >
+        {/* Bảng tổng quan chuyên cần full-bleed với thanh tiến độ đa đoạn */}
+        <Box className="border-b border-slate-200 bg-white px-4 py-5">
+          <Box className="flex items-end justify-between gap-2">
+            <Box>
+              <Text className="text-[13px] text-slate-500">
+                Tỷ lệ tham gia
+              </Text>
+              <Text className="tabular-nums text-3xl font-bold tracking-[-0.03em] text-slate-900">
+                {progressPercent}%
+              </Text>
+            </Box>
             {getRiskBadge(activeClassRisk)}
           </Box>
 
-          <Box className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+          {/* Thanh tỷ lệ 3 đoạn (Có mặt / Đi muộn / Vắng) */}
+          <Box
+            role="progressbar"
+            aria-label="Tỷ lệ tham gia"
+            aria-valuenow={progressPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-slate-100"
+          >
             <Box
-              className={`h-full rounded-full transition-all ${
-                activeClassRisk === 'CRITICAL'
-                  ? 'bg-rose-500'
-                  : activeClassRisk === 'WARNING'
-                  ? 'bg-amber-500'
-                  : 'bg-emerald-500'
-              }`}
-              style={{ width: `${progressPercent}%` }}
+              className="h-full bg-emerald-600"
+              style={{ width: `${presentPct}%` }}
+            />
+            <Box
+              className="h-full bg-amber-500"
+              style={{ width: `${latePct}%` }}
+            />
+            <Box
+              className="h-full bg-rose-600"
+              style={{ width: `${absentPct}%` }}
             />
           </Box>
 
-          <Box className="mt-3 grid grid-cols-3 gap-2 text-center">
-            <Box className="rounded-lg bg-emerald-50 p-2">
-              <Text className="text-base font-bold text-emerald-700">{presentCount}</Text>
-              <Text size="xxSmall" className="text-emerald-600">Có mặt</Text>
+          <Box className="mt-4 grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100 pt-3.5 text-center">
+            <Box>
+              <Text className="tabular-nums text-lg font-bold text-emerald-700">
+                {presentCount}
+              </Text>
+              <Text className="text-[13px] text-slate-500">Có mặt</Text>
             </Box>
-            <Box className="rounded-lg bg-amber-50 p-2">
-              <Text className="text-base font-bold text-amber-700">{lateCount}</Text>
-              <Text size="xxSmall" className="text-amber-600">Đi muộn</Text>
+            <Box>
+              <Text className="tabular-nums text-lg font-bold text-amber-600">
+                {lateCount}
+              </Text>
+              <Text className="text-[13px] text-slate-500">Đi muộn</Text>
             </Box>
-            <Box className="rounded-lg bg-rose-50 p-2">
-              <Text className="text-base font-bold text-rose-700">{absentCount}</Text>
-              <Text size="xxSmall" className="text-rose-600">Vắng</Text>
+            <Box>
+              <Text className="tabular-nums text-lg font-bold text-rose-600">
+                {absentCount}
+              </Text>
+              <Text className="text-[13px] text-slate-500">Vắng</Text>
             </Box>
           </Box>
         </Box>
 
-        <Select
-          label="Lọc theo môn học"
-          value={selectedClass}
-          onChange={(val) => setSelectedClass(String(val))}
-        >
-          <Option value="ALL" title="Tất cả môn học" />
-          {classes.map((c) => (
-            <Option key={c.id} value={c.id} title={`${c.code} - ${c.name}`} />
-          ))}
-        </Select>
+        {/* Bộ lọc môn học */}
+        <Box className="border-y border-slate-200 bg-white px-4 py-3">
+          <Select
+            label="Lọc theo môn học"
+            value={selectedClass}
+            onChange={(val) => setSelectedClass(String(val))}
+          >
+            <Option value="ALL" title="Tất cả môn học" />
+            {classes.map((c) => (
+              <Option key={c.id} value={c.id} title={`${c.code} - ${c.name}`} />
+            ))}
+          </Select>
+        </Box>
 
-        <Box className="space-y-3">
-          {filteredRecords.map((item) => (
-            <Box
-              key={item.id}
-              className="rounded-xl border border-slate-100 bg-white p-3.5 shadow-sm"
+        {/* Danh sách các buổi điểm danh */}
+        <Box>
+          <Box className="mb-2 px-4">
+            <Text.Title
+              size="small"
+              className="font-semibold tracking-[-0.01em] text-slate-900"
             >
-              <Box className="flex items-start justify-between">
-                <Box>
-                  <Text size="xSmall" className="text-slate-400">
-                    {new Date(item.checkinTime).toLocaleDateString('vi-VN')} • Buổi{' '}
-                    {item.session?.sessionNumber}
-                  </Text>
-                  <Text className="mt-0.5 font-bold text-slate-800">
-                    {item.session?.classEntity?.name || 'Môn học'}
-                  </Text>
-                </Box>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    item.status === 'PRESENT'
-                      ? 'bg-emerald-100 text-emerald-700'
-                      : item.status === 'LATE'
-                      ? 'bg-amber-100 text-amber-700'
-                      : 'bg-rose-100 text-rose-700'
-                  }`}
-                >
-                  {item.status}
-                </span>
-              </Box>
-              <Box className="mt-2 flex items-center space-x-3 text-xs text-slate-500">
-                <span className="flex items-center">
-                  <Icon icon="zi-location" size={13} className="mr-1 text-emerald-600" />
-                  {item.distanceMeters}m
-                </span>
-              </Box>
+              Nhật ký điểm danh ({filteredRecords.length})
+            </Text.Title>
+          </Box>
+
+          {filteredRecords.length === 0 ? (
+            <Box className="border-y border-slate-200 bg-white px-4 py-8 text-center">
+              <Text className="text-sm text-slate-500">
+                Chưa có bản ghi điểm danh nào cho lựa chọn này.
+              </Text>
             </Box>
-          ))}
+          ) : (
+            <Box
+              key={selectedClass}
+              className="zattend-tab-enter divide-y divide-slate-100 border-y border-slate-200 bg-white"
+            >
+              {filteredRecords.map((item) => (
+                <Box key={item.id} className="px-4 py-3.5">
+                  <Box className="flex items-start justify-between gap-2">
+                    <Box className="flex min-w-0 flex-1 items-start gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${
+                          item.status === 'PRESENT'
+                            ? 'bg-emerald-600'
+                            : item.status === 'LATE'
+                            ? 'bg-amber-500'
+                            : item.status === 'EXCUSED'
+                            ? 'bg-slate-400'
+                            : 'bg-rose-600'
+                        }`}
+                      />
+                      <Box className="min-w-0 flex-1">
+                        <Text className="break-words text-sm font-semibold text-slate-900">
+                          {item.session?.classroom?.name ||
+                            item.session?.classEntity?.name ||
+                            'Môn học'}
+                        </Text>
+                        <Box className="tabular-nums mt-0.5 flex flex-wrap items-center gap-x-3 text-[13px] text-slate-500">
+                          <span>Buổi {item.session?.sessionNumber}</span>
+                          <span>
+                            {dateFormatter.format(new Date(item.checkinTime))}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Icon
+                              icon="zi-location"
+                              size={12}
+                              aria-hidden="true"
+                              className="text-slate-400"
+                            />
+                            {item.distanceMeters}m
+                          </span>
+                        </Box>
+                      </Box>
+                    </Box>
+                    <span
+                      className={`flex-shrink-0 rounded-md px-2.5 py-0.5 text-[13px] font-semibold ${
+                        item.status === 'PRESENT'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : item.status === 'LATE'
+                          ? 'bg-amber-50 text-amber-700'
+                          : item.status === 'EXCUSED'
+                          ? 'bg-slate-100 text-slate-700'
+                          : 'bg-rose-50 text-rose-700'
+                      }`}
+                    >
+                      {getStatusLabel(item.status)}
+                    </span>
+                  </Box>
+                </Box>
+              ))}
+            </Box>
+          )}
         </Box>
       </Box>
-
-      <AppBottomNavigation />
     </Page>
   );
 }

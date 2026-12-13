@@ -1,25 +1,18 @@
 import React from 'react';
-import { BottomNavigation, Icon, useNavigate } from 'zmp-ui';
-import { useLocation } from 'react-router-dom';
+import { BottomNavigation, Icon } from 'zmp-ui';
+import { useAtom } from 'jotai';
+import { activeTabAtom, AppTab } from '@/state/auth.state';
 
 export const AppBottomNavigation: React.FC = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
-
-  const getActiveTab = () => {
-    if (location.pathname === '/history') return 'history';
-    if (location.pathname === '/leave-request') return 'leave';
-    return 'home';
-  };
+  const [activeTab, setActiveTab] = useAtom(activeTabAtom);
 
   return (
     <BottomNavigation
       fixed
-      activeKey={getActiveTab()}
+      activeKey={activeTab}
       onChange={(key) => {
-        if (key === 'home') navigate('/');
-        if (key === 'history') navigate('/history');
-        if (key === 'leave') navigate('/leave-request');
+        setActiveTab(key as AppTab);
+        window.scrollTo(0, 0);
       }}
       className="border-t border-slate-200 bg-white"
     >
@@ -30,6 +23,12 @@ export const AppBottomNavigation: React.FC = () => {
         activeIcon={<Icon icon="zi-qrline" />}
       />
       <BottomNavigation.Item
+        key="classes"
+        label="Lớp học"
+        icon={<Icon icon="zi-list-1" />}
+        activeIcon={<Icon icon="zi-list-1" />}
+      />
+      <BottomNavigation.Item
         key="history"
         label="Chuyên cần"
         icon={<Icon icon="zi-clock-1" />}
@@ -37,7 +36,7 @@ export const AppBottomNavigation: React.FC = () => {
       />
       <BottomNavigation.Item
         key="leave"
-        label="Xin nghỉ AI"
+        label="Xin nghỉ"
         icon={<Icon icon="zi-note" />}
         activeIcon={<Icon icon="zi-note-solid" />}
       />

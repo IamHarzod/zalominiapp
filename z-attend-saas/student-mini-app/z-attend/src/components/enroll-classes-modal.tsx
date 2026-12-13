@@ -66,7 +66,7 @@ export const EnrollClassesModal: React.FC<EnrollClassesModalProps> = ({
   return (
     <Modal
       visible={visible}
-      title="Bước 3: Đăng ký Lớp học phần"
+      title="Đăng ký lớp học phần"
       description={
         schoolName
           ? `Các lớp đang mở tại ${schoolName}`
@@ -75,28 +75,25 @@ export const EnrollClassesModal: React.FC<EnrollClassesModalProps> = ({
       onClose={onClose}
       actions={[
         {
-          text: 'Vào Điểm danh ngay',
+          text: 'Vào điểm danh ngay',
           highLight: true,
           close: true,
         },
       ]}
     >
-      <Box className="max-h-80 space-y-3 overflow-y-auto pt-2">
+      <Box className="mt-2 max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
         {classes.map((cls) => (
-          <Box
-            key={cls.id}
-            className="rounded-xl border border-slate-200 bg-slate-50 p-3"
-          >
+          <Box key={cls.id} className="p-3.5">
             <Box className="flex items-start justify-between gap-2">
-              <Box className="flex-1">
-                <span className="rounded bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-700">
+              <Box className="min-w-0 flex-1">
+                <Text className="text-[13px] font-semibold text-[#0068ff]">
                   {cls.code}
-                </span>
-                <Text className="mt-1 text-sm font-bold text-slate-800">
+                </Text>
+                <Text className="mt-0.5 text-sm font-semibold text-slate-900">
                   {cls.name}
                 </Text>
-                <Text size="xxSmall" className="mt-0.5 text-slate-500">
-                  {cls.roomCode} • {cls.lecturerName}
+                <Text className="mt-0.5 text-[13px] text-slate-500">
+                  Phòng {cls.roomCode} • {cls.lecturerName}
                 </Text>
               </Box>
             </Box>
@@ -108,7 +105,7 @@ export const EnrollClassesModal: React.FC<EnrollClassesModalProps> = ({
                   fullWidth
                   disabled
                   prefixIcon={<Icon icon="zi-check-circle" />}
-                  className="bg-emerald-100 text-emerald-700"
+                  className="rounded-lg bg-emerald-50 font-medium text-emerald-700"
                 >
                   Đã đăng ký
                 </Button>
@@ -118,7 +115,7 @@ export const EnrollClassesModal: React.FC<EnrollClassesModalProps> = ({
                   fullWidth
                   loading={loadingId === cls.id}
                   onClick={() => handleEnroll(cls.id)}
-                  className="bg-blue-600"
+                  className="rounded-lg bg-[#0068ff] font-medium text-white transition-colors"
                 >
                   Đăng ký lớp này
                 </Button>
@@ -128,7 +125,7 @@ export const EnrollClassesModal: React.FC<EnrollClassesModalProps> = ({
         ))}
 
         {classes.length === 0 && (
-          <Text size="small" className="py-6 text-center text-slate-400">
+          <Text className="py-6 text-center text-sm text-slate-500">
             Đang tải danh sách lớp học...
           </Text>
         )}

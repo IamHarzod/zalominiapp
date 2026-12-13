@@ -7,7 +7,10 @@ import {
   userAtom,
 } from '@/state/auth.state';
 import apiService from '@/services/api.service';
-import { getZaloPhoneTokenSafe } from '@/services/zalo.service';
+import {
+  getZaloAccessTokenSafe,
+  getZaloPhoneTokenSafe,
+} from '@/services/zalo.service';
 
 const { Option } = Select;
 
@@ -57,7 +60,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
     setLoading(true);
     try {
-      const phoneToken = await getZaloPhoneTokenSafe();
+      const [zaloAccessToken, phoneToken] = await Promise.all([
+        getZaloAccessTokenSafe(),
+        getZaloPhoneTokenSafe(),
+      ]);
       const response = await apiService.post(
         '/auth/student/bind-profile',
         {
@@ -67,6 +73,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           studentCode: studentCode.trim(),
           fullName: fullName.trim(),
           phoneToken,
+          zaloAccessToken,
         },
         {
           headers: {
@@ -88,6 +95,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     } catch (error: any) {
       const errMsg =
         error?.response?.data?.message ||
+        error?.message ||
         'Không thể cập nhật thông tin. Vui lòng thử lại.';
       openSnackbar({
         text: errMsg,
@@ -102,8 +110,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   return (
     <Modal
       visible={visible}
-      title="Bước 2: Khai báo Thông tin Sinh viên"
-      description="Hoàn tất thông tin trường, lớp và mã sinh viên để tham gia các lớp học."
+      title="Khai báo thông tin sinh viên"
+      description="Liên kết trường, lớp và MSSV để bắt đầu điểm danh."
     >
       <Box className="space-y-3 pt-2">
         <Box>
@@ -124,16 +132,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               value="Trường Đại học Khoa học Tự nhiên (HCMUS)"
               title="ĐH Khoa học Tự nhiên (HCMUS)"
             />
-            <Option
-              value="Trường Đại học FPT"
-              title="ĐH FPT"
-            />
+            <Option value="Trường Đại học FPT" title="ĐH FPT" />
           </Select>
         </Box>
 
-        <Box className="grid grid-cols-2 gap-2">
+        <Box className="grid grid-cols-2 gap-2.5">
           <Box>
-            <Text size="small" className="mb-1 font-medium text-slate-700">
+            <Text className="mb-1 text-[13px] font-medium text-slate-700">
               Lớp sinh hoạt
             </Text>
             <Input
@@ -143,7 +148,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             />
           </Box>
           <Box>
-            <Text size="small" className="mb-1 font-medium text-slate-700">
+            <Text className="mb-1 text-[13px] font-medium text-slate-700">
               Khóa học
             </Text>
             <Input
@@ -155,8 +160,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </Box>
 
         <Box>
-          <Text size="small" className="mb-1 font-medium text-slate-700">
-            Mã số Sinh viên (MSSV)
+          <Text className="mb-1 text-[13px] font-medium text-slate-700">
+            Mã số sinh viên (MSSV)
           </Text>
           <Input
             placeholder="Ví dụ: 2021001"
@@ -166,8 +171,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </Box>
 
         <Box>
-          <Text size="small" className="mb-1 font-medium text-slate-700">
-            Họ và Tên (từ Zalo)
+          <Text className="mb-1 text-[13px] font-medium text-slate-700">
+            Họ và tên
           </Text>
           <Input
             placeholder="Ví dụ: Nguyễn Văn A"
@@ -180,9 +185,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           fullWidth
           loading={loading}
           onClick={handleBindAccount}
-          className="mt-2 bg-blue-600"
+          className="mt-2 h-11 rounded-xl bg-[#0068ff] text-sm font-semibold text-white transition-colors"
         >
-          Hoàn tất & Chọn Lớp học
+          Hoàn tất & chọn lớp học
         </Button>
       </Box>
     </Modal>

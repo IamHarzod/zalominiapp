@@ -1,14 +1,230 @@
+:root {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-hairline: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --accent-zalo: #0068ff;
+  --accent-zalo-hover: #0052cc;
+  --status-safe: #059669;
+  --status-warn: #d97706;
+  --status-danger: #dc2626;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur-routine: 200ms;
+  --dur-smooth: 280ms;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  color-scheme: light;
+  caret-color: var(--accent-zalo);
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: rgba(0, 104, 255, 0.16);
+  color: var(--text-primary);
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
 .page {
   padding: 16px 16px 96px 16px;
 }
 
-.section-container {
-  padding: 16px;
-  background: #ffffff;
-  border-radius: 8px;
-  margin-bottom: 24px;
-}
-
 .zaui-list-item {
   cursor: pointer;
+}
+
+/* Clean directional light sheen on Zalo Marine surface */
+.zattend-marine-stage {
+  background-color: var(--accent-zalo);
+  background-image: radial-gradient(
+    ellipse 85% 70% at 90% 0%,
+    rgba(255, 255, 255, 0.16) 0%,
+    transparent 65%
+  );
+}
+
+/* Purposeful GPU-composited motion primitives (transform + opacity only) */
+@keyframes zattendTabEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes zattendRevealUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes zattendScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes zattendGpsPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.zattend-tab-enter {
+  animation: zattendTabEnter var(--dur-routine) var(--ease-out-expo) both;
+}
+
+.zattend-reveal-up {
+  animation: zattendRevealUp var(--dur-smooth) var(--ease-out-expo) both;
+}
+
+.zattend-scale-in {
+  animation: zattendScaleIn var(--dur-routine) var(--ease-out-expo) both;
+}
+
+.zattend-gps-ring {
+  animation: zattendGpsPulse 2.4s var(--ease-out-expo) infinite;
+}
+
+.zattend-pressable {
+  transition:
+    transform var(--dur-fast) var(--ease-out-expo),
+    background-color 150ms ease,
+    opacity 150ms ease;
+}
+
+.zattend-pressable:active {
+  transform: scale(0.98);
+}
+
+/* Sliding pill indicator for 2-tab segmented control */
+.zattend-segment-thumb {
+  transition: transform var(--dur-smooth) var(--ease-out-expo);
+}
+
+/* Harmonize ZaUI headers & controls with Z-Attend Marine palette */
+.zaui-header {
+  box-shadow: none !important;
+}
+
+.zaui-header-white {
+  background-color: #ffffff !important;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.zaui-header-white .zaui-header-title {
+  color: var(--text-primary) !important;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.zaui-header-marine {
+  background-color: var(--accent-zalo) !important;
+  color: #ffffff !important;
+}
+
+.zaui-header-marine .zaui-header-title,
+.zaui-header-marine .zaui-header-back-btn {
+  color: #ffffff !important;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.zaui-bottom-navigation {
+  border-top: 1px solid var(--border-hairline);
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(12px);
+}
+
+.zaui-bottom-navigation-item {
+  transition: color 150ms ease, transform var(--dur-fast) var(--ease-out-expo);
+}
+
+.zaui-bottom-navigation-item:active {
+  transform: scale(0.94);
+}
+
+.zaui-bottom-navigation-item-active {
+  color: var(--accent-zalo) !important;
+}
+
+.zaui-btn-primary {
+  background-color: var(--accent-zalo) !important;
+}
+
+.zaui-btn-primary:active {
+  background-color: var(--accent-zalo-hover) !important;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Preserve legible opacity/color feedback while removing spatial motion */
+@media (prefers-reduced-motion: reduce) {
+  .zattend-tab-enter,
+  .zattend-reveal-up,
+  .zattend-scale-in {
+    animation-name: zattendFadeOnly;
+    animation-duration: 120ms;
+  }
+
+  .zattend-gps-ring {
+    animation: none;
+    opacity: 0;
+  }
+
+  .zattend-pressable:active,
+  .zaui-bottom-navigation-item:active {
+    transform: none;
+  }
+
+  .zattend-segment-thumb {
+    transition-duration: 80ms;
+  }
+}
+
+@keyframes zattendFadeOnly {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }

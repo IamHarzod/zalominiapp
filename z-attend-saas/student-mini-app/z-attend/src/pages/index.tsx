@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Avatar,
   Box,
@@ -11,38 +11,35 @@ import {
   Text,
   useSnackbar,
 } from 'zmp-ui';
-import { useAtom } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
 import {
-  accessTokenAtom,
-  tempTokenAtom,
+  activeTabAtom,
+  myClassesAtom,
   userAtom,
 } from '@/state/auth.state';
 import apiService from '@/services/api.service';
 import {
-  getZaloAccessTokenSafe,
   getZaloLocationTokenSafe,
   scanAttendanceQR,
 } from '@/services/zalo.service';
-import { OnboardingModal } from '@/components/onboarding-modal';
-import { EnrollClassesModal } from '@/components/enroll-classes-modal';
-import { AppBottomNavigation } from '@/components/bottom-nav';
+
+const timeFormatter = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
 
 export default function HomePage() {
-  const [user, setUser] = useAtom(userAtom);
-  const [accessToken, setAccessToken] = useAtom(accessTokenAtom);
-  const [, setTempToken] = useAtom(tempTokenAtom);
+  const user = useAtomValue(userAtom);
+  const myClasses = useAtomValue(myClassesAtom);
+  const setActiveTab = useSetAtom(activeTabAtom);
 
-  const [authLoading, setAuthLoading] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
-  const [showEnrollModal, setShowEnrollModal] = useState(false);
-  const [defaultZaloName, setDefaultZaloName] = useState('');
-  const [myClasses, setMyClasses] = useState<any[]>([]);
   const [isScanning, setIsScanning] = useState(false);
 
   // Modal giải thích quyền Vị trí & Camera đúng chuẩn chính sách Zalo
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [hasAcceptedPermissionInfo, setHasAcceptedPermissionInfo] = useState(
-    localStorage.getItem('zattend_perm_explained') === 'true',
+    () => localStorage.getItem('zattend_perm_explained') === 'true',
   );
 
   // Modal nhập giả lập QR khi test trên trình duyệt Desktop
@@ -60,71 +57,9 @@ export default function HomePage() {
 
   const { openSnackbar } = useSnackbar();
 
-  const loadMyClasses = async () => {
-    try {
-      const res = await apiService.get('/attendance/my-classes');
-      const list = res.data.data || [];
-      setMyClasses(list);
-      return list;
-    } catch {
-      return [];
-    }
-  };
+  if (!user) return null;
 
-  // Tự động khôi phục phiên đăng nhập nếu đã có JWT Token
-  useEffect(() => {
-    const restoreSession = async () => {
-      if (!accessToken) return;
-      try {
-        const res = await apiService.get('/auth/me');
-        setUser(res.data.data);
-        const enrolled = await loadMyClasses();
-        if (enrolled.length === 0) {
-          setShowEnrollModal(true);
-        }
-      } catch {
-        localStorage.removeItem('zattend_access_token');
-        setAccessToken(null);
-      }
-    };
-    restoreSession();
-  }, []);
-
-  // BƯỚC 1: Đăng nhập bằng Zalo & Cho phép chia sẻ Tên + SĐT
-  const handleZaloLogin = async () => {
-    setAuthLoading(true);
-    try {
-      const zaloToken = await getZaloAccessTokenSafe();
-      const res = await apiService.post('/auth/zalo/login', {
-        zaloAccessToken: zaloToken,
-      });
-
-      const data = res.data.data;
-      if (data.isRegistered) {
-        localStorage.setItem('zattend_access_token', data.accessToken);
-        setAccessToken(data.accessToken);
-        setUser(data.user);
-        const enrolled = await loadMyClasses();
-        if (enrolled.length === 0) {
-          setShowEnrollModal(true);
-        }
-      } else {
-        // Chuyển sang Bước 2: Khai báo Trường, Lớp, MSSV
-        setTempToken(data.tempToken);
-        setDefaultZaloName(data.zaloProfile?.name || '');
-        setShowOnboarding(true);
-      }
-    } catch (err: any) {
-      openSnackbar({
-        text: err?.response?.data?.message || 'Không thể kết nối máy chủ xác thực Zalo.',
-        type: 'error',
-      });
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  // BƯỚC 4: Quét mã QR lớp học để điểm danh
+  // Quét mã QR lớp học để điểm danh
   const submitCheckIn = async (sessionId: string, qrToken: string) => {
     setIsScanning(true);
     try {
@@ -144,7 +79,7 @@ export default function HomePage() {
         message: resData.message,
         distanceMeters: dist,
         status: st,
-        time: new Date().toLocaleTimeString('vi-VN'),
+        time: timeFormatter.format(new Date()),
       });
       openSnackbar({
         text: `Điểm danh ${st}! Khoảng cách: ${dist}m`,
@@ -160,17 +95,14 @@ export default function HomePage() {
         isSuccess: false,
         message: errMsg,
         distanceMeters: 0,
-        status: 'FAILED',
-        time: new Date().toLocaleTimeString('vi-VN'),
+        status: 'ERROR',
+        time: timeFormatter.format(new Date()),
       });
       openSnackbar({
         text: errMsg,
         type: 'error',
-        duration: 5000,
+        duration: 4000,
       });
-      if (errData?.error === 'NOT_ENROLLED') {
-        setShowEnrollModal(true);
-      }
     } finally {
       setIsScanning(false);
     }
@@ -179,11 +111,17 @@ export default function HomePage() {
   const executeScan = async () => {
     try {
       const scanned = await scanAttendanceQR();
-      if (scanned) {
-        await submitCheckIn(scanned.sessionId, scanned.qrToken);
+      if (!scanned) return;
+      await submitCheckIn(scanned.sessionId, scanned.qrToken);
+    } catch (err: any) {
+      if (err?.message === 'DESKTOP_BROWSER_MODE') {
+        setShowManualQrModal(true);
+      } else {
+        openSnackbar({
+          text: 'Không thể mở Camera quét mã QR. Vui lòng cấp quyền Camera cho Zalo.',
+          type: 'error',
+        });
       }
-    } catch {
-      setShowManualQrModal(true);
     }
   };
 
@@ -195,227 +133,223 @@ export default function HomePage() {
     executeScan();
   };
 
-  // MÀN HÌNH BƯỚC 1: Chưa đăng nhập Zalo -> Yêu cầu chia sẻ Tên & Số điện thoại
-  if (!user) {
-    return (
-      <Page className="flex flex-col justify-center bg-gradient-to-br from-blue-700 to-indigo-900 px-6 text-white">
-        <Box className="rounded-3xl bg-white p-6 text-center text-slate-800 shadow-2xl">
-          <Box className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-lg">
-            <Icon icon="zi-qrline" size={32} />
-          </Box>
-          <Text.Title size="large" className="font-extrabold text-slate-900">
-            Z-Attend Sinh viên
-          </Text.Title>
-          <Text size="small" className="mt-2 text-slate-500">
-            Hệ thống điểm danh thông minh bằng QR Động & GPS chống gian lận.
-          </Text>
-
-          <Box className="mt-5 rounded-xl bg-blue-50 p-3.5 text-left text-xs text-blue-800 space-y-1.5">
-            <p className="font-bold">Bước 1: Xác thực tài khoản Zalo</p>
-            <p>Vui lòng cho phép Z-Attend nhận thông tin <strong>Họ tên & Số điện thoại</strong> từ Zalo để định danh sinh viên.</p>
-          </Box>
-
-          <Button
-            fullWidth
-            size="large"
-            loading={authLoading}
-            onClick={handleZaloLogin}
-            className="mt-6 rounded-xl bg-blue-600 font-bold shadow-md"
-          >
-            Đăng nhập & Chia sẻ thông tin Zalo
-          </Button>
-        </Box>
-
-        {/* Bước 2: Khai báo Trường, Lớp, MSSV */}
-        <OnboardingModal
-          visible={showOnboarding}
-          defaultName={defaultZaloName}
-          onSuccess={() => {
-            setShowOnboarding(false);
-            setShowEnrollModal(true); // Hoàn tất khai báo -> sang Bước 3: Đăng ký lớp học
-          }}
-        />
-      </Page>
-    );
-  }
-
-  // MÀN HÌNH BƯỚC 4: Đã khai báo & đăng ký lớp -> Luồng Điểm danh Quét QR
   return (
-    <Page className="bg-slate-50 pb-24">
+    <Page className="bg-[#f8fafc] pb-24">
       <Header
-        title="Z-Attend Sinh viên"
+        title="Z-Attend"
         showBackIcon={false}
-        className="bg-blue-700 text-white"
+        className="zaui-header-marine"
       />
 
-      {/* Thẻ thông tin sinh viên (Tên, MSSV, Trường, Lớp) */}
-      <Box className="bg-gradient-to-br from-blue-700 to-indigo-800 px-4 pt-16 pb-6 text-white">
-        <Box className="flex items-center space-x-3">
-          <Avatar
-            src={user.avatarUrl}
-            size={52}
-            className="border-2 border-white/50 bg-blue-500"
-          >
-            {user.fullName?.charAt(0) || 'SV'}
-          </Avatar>
-          <Box className="flex-1">
-            <Text.Title size="normal" className="font-bold text-white">
+      {/* Dải nhận diện Sinh viên trên nền Marine lưới QR */}
+      <Box
+        className="zattend-marine-stage px-4 pb-10 text-white"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 60px)' }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('profile')}
+          className="flex w-full items-center gap-3.5 rounded-xl text-left transition-opacity hover:opacity-95 active:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/90 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0068ff]"
+          aria-label="Mở thông tin cá nhân"
+        >
+          <Box className="relative flex-shrink-0">
+            <Avatar
+              src={user.avatarUrl}
+              size={50}
+              className="border-2 border-white/80 bg-[#0052cc] font-semibold text-white"
+            >
+              {user.fullName?.charAt(0) || 'SV'}
+            </Avatar>
+            <span
+              aria-hidden="true"
+              className="absolute -right-0.5 -bottom-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#0068ff] bg-white text-[#0068ff]"
+            >
+              <Icon icon="zi-edit" size={10} />
+            </span>
+          </Box>
+          <Box className="min-w-0 flex-1">
+            <Text.Title
+              size="normal"
+              className="truncate font-semibold tracking-[-0.01em] text-white"
+            >
               {user.fullName}
             </Text.Title>
-            <Text size="xxSmall" className="mt-0.5 text-blue-100">
-              {user.schoolName || 'Sinh viên'}
-              {user.administrativeClass ? ` • Lớp ${user.administrativeClass}` : ''}
-              {user.cohort ? ` (${user.cohort})` : ''}
-            </Text>
-            <Box className="mt-1.5 flex items-center space-x-2">
-              <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">
-                MSSV: {user.studentCode}
+            <Box className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-white/85">
+              <span
+                translate="no"
+                className="tabular-nums font-medium text-white"
+              >
+                {user.studentCode}
               </span>
-              <span className="flex items-center rounded-full bg-emerald-500/30 px-2 py-0.5 text-xs text-emerald-100">
-                <Icon icon="zi-check-circle" size={12} className="mr-1" />
-                Đã xác thực
-              </span>
+              {user.administrativeClass && (
+                <span>Lớp {user.administrativeClass}</span>
+              )}
+              {user.cohort && <span>{user.cohort}</span>}
             </Box>
+            {user.schoolName && (
+              <Text className="mt-0.5 truncate text-[13px] text-white/75">
+                {user.schoolName}
+              </Text>
+            )}
           </Box>
-        </Box>
+          <Icon
+            icon="zi-chevron-right"
+            size={20}
+            aria-hidden="true"
+            className="flex-shrink-0 text-white/75"
+          />
+        </button>
       </Box>
 
-      {/* Khu vực Quét QR điểm danh */}
-      <Box className="-mt-4 px-4">
-        <Box className="rounded-2xl bg-white p-5 shadow-md">
-          <Box className="mb-3 flex items-center justify-between">
-            <Text.Title size="small" className="font-bold text-slate-800">
-              Điểm danh Phiên học
+      {/* Điểm nhấn thị giác duy nhất: Khung Quét QR Điểm danh */}
+      <Box className="-mt-6 px-4">
+        <Box className="rounded-2xl bg-white p-5 shadow-[0_10px_28px_-10px_rgba(15,23,42,0.14)]">
+          <Box className="flex items-center justify-between gap-2">
+            <Text.Title
+              size="normal"
+              className="font-semibold tracking-[-0.02em] text-slate-900"
+            >
+              Điểm danh phiên học
             </Text.Title>
-            <span className="flex items-center text-xs font-medium text-emerald-600">
-              <Icon icon="zi-location" size={14} className="mr-1" />
-              Sẵn sàng quét QR
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-emerald-700">
+              <span
+                aria-hidden="true"
+                className="relative flex h-2.5 w-2.5 items-center justify-center"
+              >
+                <span className="zattend-gps-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              GPS sẵn sàng
             </span>
           </Box>
 
-          <Text size="small" className="mb-4 text-slate-500">
-            Trong mỗi buổi học, bạn chỉ cần hướng camera quét mã QR trên màn chiếu của giảng viên để điểm danh.
+          <Text className="mt-1.5 text-sm leading-relaxed text-slate-600">
+            Hướng camera quét mã QR động trên màn chiếu giảng viên để xác nhận
+            có mặt tại phòng học.
           </Text>
 
           <Button
             fullWidth
             size="large"
             loading={isScanning}
-            prefixIcon={<Icon icon="zi-qrline" />}
+            prefixIcon={<Icon icon="zi-qrline" aria-hidden="true" />}
             onClick={handleScanButtonClick}
-            className="h-14 rounded-xl bg-blue-600 text-base font-bold shadow-lg shadow-blue-200"
+            className="zattend-pressable mt-4 h-14 rounded-xl bg-[#0068ff] text-base font-semibold text-white hover:bg-[#0052cc]"
           >
-            QUÉT MÃ QR ĐIỂM DANH
+            Quét mã QR điểm danh
           </Button>
 
           {lastCheckin && (
             <Box
-              className={`mt-4 rounded-xl border p-3 ${
-                lastCheckin.isSuccess
-                  ? 'border-emerald-200 bg-emerald-50'
-                  : 'border-rose-200 bg-rose-50'
-              }`}
+              key={lastCheckin.time + lastCheckin.message}
+              aria-live="polite"
+              className={`zattend-reveal-up mt-4 rounded-xl border px-3.5 py-3 ${lastCheckin.isSuccess
+                ? 'border-emerald-200/80 bg-emerald-50/50'
+                : 'border-rose-200/80 bg-rose-50/50'
+                }`}
             >
-              <Box className="flex items-start space-x-2">
+              <Box className="flex items-start gap-2.5">
                 <Icon
                   icon={
                     lastCheckin.isSuccess
                       ? 'zi-check-circle-solid'
                       : 'zi-close-circle-solid'
                   }
-                  className={
-                    lastCheckin.isSuccess ? 'text-emerald-600' : 'text-rose-600'
-                  }
-                />
-                <Box className="flex-1">
-                  <Text
-                    size="small"
-                    className={`font-semibold ${
-                      lastCheckin.isSuccess
-                        ? 'text-emerald-800'
-                        : 'text-rose-800'
+                  aria-hidden="true"
+                  className={`mt-0.5 flex-shrink-0 ${lastCheckin.isSuccess ? 'text-emerald-600' : 'text-rose-600'
                     }`}
-                  >
+                />
+                <Box className="min-w-0 flex-1">
+                  <Text className="text-sm font-semibold text-slate-900">
                     {lastCheckin.message}
                   </Text>
-                  <Text size="xSmall" className="mt-0.5 text-slate-600">
-                    Lúc {lastCheckin.time}
-                    {lastCheckin.isSuccess
-                      ? ` • Khoảng cách Haversine: ${lastCheckin.distanceMeters}m (${lastCheckin.status})`
-                      : ''}
-                  </Text>
+                  <Box className="tabular-nums mt-0.5 flex flex-wrap items-center gap-x-3 text-[13px] text-slate-600">
+                    <span>{lastCheckin.time}</span>
+                    {lastCheckin.isSuccess && (
+                      <>
+                        <span>Cách phòng {lastCheckin.distanceMeters}m</span>
+                        <span className="font-medium text-emerald-700">
+                          {lastCheckin.status === 'LATE'
+                            ? 'Đi muộn'
+                            : 'Đúng giờ'}
+                        </span>
+                      </>
+                    )}
+                  </Box>
                 </Box>
               </Box>
             </Box>
           )}
         </Box>
-      </Box>
+        </Box>
 
-      {/* Danh sách lớp học đã đăng ký */}
-      <Box className="mt-6 px-4">
-        <Box className="mb-3 flex items-center justify-between">
-          <Text.Title size="small" className="font-bold text-slate-800">
-            Lớp học đã đăng ký ({myClasses.length})
+      {/* Danh sách lớp học dạng native full-bleed */}
+      <Box className="mt-6">
+        <Box className="mb-2 flex items-center justify-between px-4">
+          <Text.Title
+            size="small"
+            className="font-semibold tracking-[-0.01em] text-slate-900"
+          >
+            Lớp học của tôi ({myClasses.length})
           </Text.Title>
           <button
             type="button"
-            onClick={() => setShowEnrollModal(true)}
-            className="text-xs font-bold text-blue-600"
+            onClick={() => setActiveTab('classes')}
+            className="rounded px-1 py-0.5 text-[13px] font-semibold text-[#0068ff] transition-colors hover:text-[#0052cc] active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff]"
           >
-            + Đăng ký thêm lớp
+            Đăng ký thêm
           </button>
         </Box>
 
-        <Box className="space-y-3">
-          {myClasses.map((cls) => (
-            <Box
-              key={cls.id}
-              className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm"
+        {myClasses.length > 0 ? (
+          <Box className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
+            {myClasses.map((cls) => (
+              <Box key={cls.id} className="px-4 py-3.5">
+                <Box className="flex items-baseline justify-between gap-3">
+                  <Text
+                    translate="no"
+                    className="text-[13px] font-semibold text-[#0068ff]"
+                  >
+                    {cls.code}
+                  </Text>
+                  <Text className="flex-shrink-0 text-[13px] font-medium text-slate-500">
+                    Phòng {cls.roomCode}
+                  </Text>
+                </Box>
+                <Text className="mt-0.5 break-words text-sm font-semibold text-slate-900">
+                  {cls.name}
+                </Text>
+                <Text className="mt-0.5 truncate text-[13px] text-slate-500">
+                  GV. {cls.lecturerName}
+                </Text>
+              </Box>
+            ))}
+          </Box>
+        ) : (
+          <Box className="border-y border-slate-200 bg-white px-4 py-8 text-center">
+            <Text className="text-sm text-slate-600">
+              Bạn chưa đăng ký lớp học phần nào.
+            </Text>
+            <Button
+              size="small"
+              onClick={() => setActiveTab('classes')}
+              className="zattend-pressable mt-3 rounded-lg bg-[#0068ff] font-medium text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
             >
-              <span className="rounded bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">
-                {cls.code}
-              </span>
-              <Text className="mt-1.5 font-bold text-slate-800">{cls.name}</Text>
-              <Text size="xSmall" className="mt-1 text-slate-500">
-                {cls.roomCode} • {cls.lecturerName}
-              </Text>
-            </Box>
-          ))}
-
-          {myClasses.length === 0 && (
-            <Box className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center">
-              <Text size="small" className="text-slate-500">
-                Bạn chưa đăng ký lớp học nào.
-              </Text>
-              <Button
-                size="small"
-                onClick={() => setShowEnrollModal(true)}
-                className="mt-3 bg-blue-600"
-              >
-                Chọn lớp học ngay
-              </Button>
-            </Box>
-          )}
-        </Box>
+              Chọn lớp học ngay
+            </Button>
+          </Box>
+        )}
       </Box>
-
-      {/* Bước 3: Modal Đăng ký Lớp học phần */}
-      <EnrollClassesModal
-        visible={showEnrollModal}
-        schoolName={user.schoolName}
-        onClose={() => setShowEnrollModal(false)}
-        onEnrolled={() => loadMyClasses()}
-      />
 
       {/* Modal giải thích quyền truy cập Vị trí & Camera đúng chuẩn chính sách Zalo */}
       <Modal
         visible={showPermissionModal}
         title="Quyền truy cập Camera & Vị trí"
-        description="Để đảm bảo tính minh bạch và chống điểm danh hộ, Z-Attend cần sử dụng:"
+        description="Để đảm bảo minh bạch và chống điểm danh hộ, Z-Attend cần sử dụng:"
         actions={[
           { text: 'Để sau', close: true },
           {
-            text: 'Đã hiểu & Tiếp tục',
+            text: 'Đã hiểu & tiếp tục',
             highLight: true,
             onClick: () => {
               localStorage.setItem('zattend_perm_explained', 'true');
@@ -426,47 +360,75 @@ export default function HomePage() {
           },
         ]}
       >
-        <Box className="space-y-2 pt-2 text-xs text-slate-600">
-          <p>📷 <strong>Camera:</strong> Dùng để quét mã QR động trên màn chiếu của giảng viên.</p>
-          <p>📍 <strong>Vị trí (GPS):</strong> Chỉ thu thập tại thời điểm bấm điểm danh để xác thực bạn đang ngồi trong phạm vi phòng học.</p>
+        <Box className="space-y-2.5 pt-2 text-[13px] leading-relaxed text-slate-600">
+          <Box className="flex items-start gap-2.5">
+            <Icon
+              icon="zi-camera"
+              size={18}
+              aria-hidden="true"
+              className="mt-0.5 flex-shrink-0 text-[#0068ff]"
+            />
+            <p>
+              <strong className="text-slate-900">Camera:</strong> Quét mã QR
+              động hiển thị trên màn chiếu của giảng viên.
+            </p>
+          </Box>
+          <Box className="flex items-start gap-2.5">
+            <Icon
+              icon="zi-location"
+              size={18}
+              aria-hidden="true"
+              className="mt-0.5 flex-shrink-0 text-[#0068ff]"
+            />
+            <p>
+              <strong className="text-slate-900">Vị trí (GPS):</strong> Chỉ thu
+              thập tại thời điểm bấm điểm danh để xác thực bạn đang ngồi trong
+              phạm vi phòng học.
+            </p>
+          </Box>
         </Box>
       </Modal>
 
-      <Modal
-        visible={showManualQrModal}
-        title="Giả lập Quét QR (Desktop Dev)"
-        onClose={() => setShowManualQrModal(false)}
-        actions={[
-          { text: 'Hủy', close: true },
-          {
-            text: 'Gửi Check-in',
-            highLight: true,
-            onClick: () => {
-              setShowManualQrModal(false);
-              if (manualSessionId && manualQrToken) {
-                submitCheckIn(manualSessionId, manualQrToken);
-              }
-            },
-          },
-        ]}
+                <Modal
+                  visible={showManualQrModal}
+                  title="Giả lập quét QR (Desktop Dev)"
+                  onClose={() => setShowManualQrModal(false)}
+                  actions={[
+                    { text: 'Hủy', close: true },
+                    {
+                      text: 'Gửi check-in',
+                      highLight: true,
+                      onClick: () => {
+                        setShowManualQrModal(false);
+                        if (manualSessionId && manualQrToken) {
+                          submitCheckIn(manualSessionId, manualQrToken);
+                        }
+                      },
+                    },
+        ]
+}
       >
-        <Box className="space-y-3 pt-2">
-          <Input
-            label="Session ID"
-            placeholder="Nhập UUID phiên điểm danh"
-            value={manualSessionId}
-            onChange={(e) => setManualSessionId(e.target.value)}
-          />
-          <Input
-            label="QR Token (Từ màn chiếu)"
-            placeholder="QR_..."
-            value={manualQrToken}
-            onChange={(e) => setManualQrToken(e.target.value)}
-          />
-        </Box>
-      </Modal>
-
-      <AppBottomNavigation />
-    </Page>
+  <Box className="space-y-3 pt-2">
+    <Input
+      label="Session ID"
+      name="manualSessionId"
+      autoComplete="off"
+      spellCheck={false}
+      placeholder="Nhập UUID phiên điểm danh…"
+      value={manualSessionId}
+      onChange={(e) => setManualSessionId(e.target.value)}
+    />
+    <Input
+      label="QR Token (Từ màn chiếu)"
+      name="manualQrToken"
+      autoComplete="off"
+      spellCheck={false}
+      placeholder="QR_…"
+      value={manualQrToken}
+      onChange={(e) => setManualQrToken(e.target.value)}
+    />
+  </Box>
+      </Modal >
+    </Page >
   );
 }
