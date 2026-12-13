@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import apiClient from '../services/api';
 import { MOCK_LEAVE_REQUESTS } from '../data/mockData';
@@ -28,18 +28,21 @@ export const LeaveReviewPage: React.FC<LeaveReviewPageProps> = ({ isMockMode }) 
       .finally(() => setLoading(false));
   }, [isMockMode]);
 
-  const handleReview = async (id: string, status: 'APPROVED' | 'REJECTED') => {
-    if (!isMockMode) {
-      try {
-        await apiClient.patch(`/leave-requests/${id}/review`, { status });
-      } catch {
-        // Fallback update local state in demo
+  const handleReview = useCallback(
+    async (id: string, status: 'APPROVED' | 'REJECTED') => {
+      if (!isMockMode) {
+        try {
+          await apiClient.patch(`/leave-requests/${id}/review`, { status });
+        } catch {
+          // Fallback update local state in demo
+        }
       }
-    }
-    setRequests((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status } : r)),
-    );
-  };
+      setRequests((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, status } : r)),
+      );
+    },
+    [isMockMode],
+  );
 
   return (
     <div className="space-y-6">
@@ -68,11 +71,26 @@ export const LeaveReviewPage: React.FC<LeaveReviewPageProps> = ({ isMockMode }) 
                 className="grid grid-cols-1 gap-6 p-6 lg:grid-cols-12"
               >
                 <div className="lg:col-span-4">
-                  <img
-                    src={req.evidenceImageUrl}
-                    alt={`Minh chứng của ${req.student?.fullName}`}
-                    className="h-52 w-full rounded-xl border border-slate-200 bg-slate-50 object-cover"
-                  />
+                  {req.evidenceImageUrl &&
+                  !req.evidenceImageUrl.includes('placehold.co') ? (
+                    <img
+                      src={req.evidenceImageUrl}
+                      alt={`Minh chứng của ${req.student?.fullName}`}
+                      width={400}
+                      height={208}
+                      loading="lazy"
+                      className="h-52 w-full rounded-xl border border-slate-200 bg-slate-50 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-52 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-rose-200 bg-rose-50/60 px-4 text-center">
+                      <span className="text-sm font-semibold text-rose-700">
+                        Không có ảnh minh chứng
+                      </span>
+                      <span className="mt-1 text-xs text-rose-600">
+                        Sinh viên chưa tải lên ảnh giấy khám bệnh thật.
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col justify-between lg:col-span-8">
@@ -103,7 +121,7 @@ export const LeaveReviewPage: React.FC<LeaveReviewPageProps> = ({ isMockMode }) 
                           ? `Rủi ro cao (${riskPct}%)`
                           : isMedRisk
                           ? `Cần lưu ý (${riskPct}%)`
-                          : `Đáng tin cậy (${Math.round((ai.confidenceScore || 0.9) * 100)}%)`}
+                          : `Đáng tin cậy (${Math.round((ai.confidenceScore ?? 0) * 100)}%)`}
                       </span>
                     </div>
 
@@ -156,16 +174,18 @@ export const LeaveReviewPage: React.FC<LeaveReviewPageProps> = ({ isMockMode }) 
                     {req.status === 'PENDING' ? (
                       <>
                         <button
+                          type="button"
                           onClick={() => handleReview(req.id, 'REJECTED')}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                         >
-                          <X size={16} /> Từ chối
+                          <X size={16} aria-hidden="true" /> Từ chối
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleReview(req.id, 'APPROVED')}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0068ff] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0052cc]"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0068ff] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
                         >
-                          <Check size={16} /> Duyệt có phép
+                          <Check size={16} aria-hidden="true" /> Duyệt có phép
                         </button>
                       </>
                     ) : (

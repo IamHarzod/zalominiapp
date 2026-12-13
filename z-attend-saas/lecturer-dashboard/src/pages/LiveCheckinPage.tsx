@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { io, Socket } from 'socket.io-client';
-import * as XLSX from 'xlsx';
-import { Play, Square, Download, MapPin, UserPlus } from 'lucide-react';
+import { Play, Square, Download, Upload, MapPin, UserPlus, Check } from 'lucide-react';
 import apiClient, { SOCKET_URL } from '../services/api';
 import { MOCK_CLASSROOMS, MOCK_INITIAL_ATTENDEES } from '../data/mockData';
 
@@ -13,6 +12,13 @@ interface Attendee {
   checkinTime: string;
   distanceMeters: number;
   status?: string;
+}
+
+interface RosterStudent {
+  studentId: string;
+  studentCode: string;
+  fullName: string;
+  phoneNumber?: string;
 }
 
 interface LiveCheckinPageProps {
@@ -32,61 +38,113 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
   const [qrToken, setQrToken] = useState('');
   const [countdown, setCountdown] = useState(10);
   const [attendees, setAttendees] = useState<Attendee[]>([]);
-  const [socket, setSocket] = useState<Socket | null>(null);
+  const socketRef = useRef<Socket | null>(null);
   const [loading, setLoading] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [gpsSource, setGpsSource] = useState<'LIVE' | 'DEFAULT' | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
+  const loadClassrooms = async (keepSelection = false) => {
     if (isMockMode) {
       setClassrooms(MOCK_CLASSROOMS);
-      setSelectedClassId(MOCK_CLASSROOMS[0].id);
+      if (!keepSelection) setSelectedClassId(MOCK_CLASSROOMS[0].id);
       return;
     }
 
-    apiClient
-      .get('/classrooms')
-      .then((res) => {
-        const list = res.data.data || [];
-        if (list.length > 0) {
-          setClassrooms(list);
-          setSelectedClassId(list[0].id);
-        } else {
-          setClassrooms(MOCK_CLASSROOMS);
-          setSelectedClassId(MOCK_CLASSROOMS[0].id);
+    try {
+      const res = await apiClient.get('/classrooms');
+      const list = res.data.data || [];
+      if (list.length > 0) {
+        setClassrooms(list);
+        if (!keepSelection) {
+          setSelectedClassId((prev) => prev || list[0].id);
         }
-      })
-      .catch(() => {
+      } else {
         setClassrooms(MOCK_CLASSROOMS);
-        setSelectedClassId(MOCK_CLASSROOMS[0].id);
-      });
+        if (!keepSelection) setSelectedClassId(MOCK_CLASSROOMS[0].id);
+      }
+    } catch {
+      setClassrooms(MOCK_CLASSROOMS);
+      if (!keepSelection) setSelectedClassId(MOCK_CLASSROOMS[0].id);
+    }
+  };
+
+  useEffect(() => {
+    loadClassrooms(false);
   }, [isMockMode]);
+
+  const selectedClass = useMemo(
+    () => classrooms.find((c) => c.id === selectedClassId),
+    [classrooms, selectedClassId],
+  );
+
+  const classRoster: RosterStudent[] = useMemo(
+    () =>
+      (selectedClass?.enrollments || [])
+        .filter((e: any) => e?.student)
+        .map((e: any) => ({
+          studentId: e.student.id,
+          studentCode: e.student.studentCode || '---',
+          fullName: e.student.fullName || 'Sinh viên',
+          phoneNumber: e.student.phoneNumber,
+        })),
+    [selectedClass],
+  );
+
+  const activeSessionId: string | undefined = activeSession?.id;
+
+  const getBrowserCoordinates = (
+    fallbackLat: number,
+    fallbackLong: number,
+  ): Promise<{ lat: number; long: number; source: 'LIVE' | 'DEFAULT' }> => {
+    return new Promise((resolve) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        resolve({ lat: fallbackLat, long: fallbackLong, source: 'DEFAULT' });
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          resolve({
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            long: Number(pos.coords.longitude.toFixed(6)),
+            source: 'LIVE',
+          });
+        },
+        () => {
+          resolve({ lat: fallbackLat, long: fallbackLong, source: 'DEFAULT' });
+        },
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 },
+      );
+    });
+  };
 
   // Đếm ngược 10s và xoay QR (hoạt động cả ở Live WebSocket và Mock Mode)
   useEffect(() => {
-    if (!activeSession) return;
+    if (!activeSessionId) return;
     const timer = setInterval(() => {
       setCountdown((prev) => {
         if (prev > 1) return prev - 1;
         if (isMockMode) {
           setQrToken(
-            `QR_${activeSession.id.slice(0, 8)}_${Date.now().toString(36)}`,
+            `QR_${activeSessionId.slice(0, 8)}_${Date.now().toString(36)}`,
           );
         }
         return 10;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [activeSession, isMockMode]);
+  }, [activeSessionId, isMockMode]);
 
   // Kết nối Socket.IO thật khi không ở Mock Mode
   useEffect(() => {
-    if (!activeSession || isMockMode) return;
+    if (!activeSessionId || isMockMode) return;
 
     const s = io(`${SOCKET_URL}/attendance`, {
       transports: ['websocket', 'polling'],
     });
 
     s.on('connect', () => {
-      s.emit('join_session', { sessionId: activeSession.id });
+      s.emit('join_session', { sessionId: activeSessionId });
     });
 
     s.on('qr_refresh', (payload: { qrToken: string }) => {
@@ -101,12 +159,13 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
       });
     });
 
-    setSocket(s);
+    socketRef.current = s;
     return () => {
-      s.emit('leave_session', { sessionId: activeSession.id });
+      s.emit('leave_session', { sessionId: activeSessionId });
       s.disconnect();
+      socketRef.current = null;
     };
-  }, [activeSession, isMockMode]);
+  }, [activeSessionId, isMockMode]);
 
   const handleStartSession = async () => {
     if (!selectedClassId) return;
@@ -129,11 +188,17 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
     }
 
     try {
+      const coords = await getBrowserCoordinates(
+        Number(cls?.defaultLat || 10.7769),
+        Number(cls?.defaultLong || 106.7009),
+      );
+      setGpsSource(coords.source);
+
       const res = await apiClient.post('/attendance/sessions/start', {
         classId: selectedClassId,
         sessionNumber: Number(sessionNumber),
-        sessionLat: Number(cls?.defaultLat || 10.7769),
-        sessionLong: Number(cls?.defaultLong || 106.7009),
+        sessionLat: coords.lat,
+        sessionLong: coords.long,
         allowedRadius: Number(allowedRadius),
         lateThresholdMinutes: Number(lateThresholdMinutes),
       });
@@ -150,7 +215,8 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
     if (!activeSession) return;
     if (!isMockMode) {
       await apiClient.post(`/attendance/sessions/${activeSession.id}/close`);
-      socket?.disconnect();
+      socketRef.current?.disconnect();
+      socketRef.current = null;
     }
     setActiveSession(null);
     setQrToken('');
@@ -175,10 +241,9 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
     ]);
   };
 
-  const handleManualCheckIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeSession || !manualStudentCode.trim()) return;
-    const code = manualStudentCode.trim().toUpperCase();
+  const submitManualCheckInCode = async (rawCode: string) => {
+    if (!activeSession || !rawCode.trim()) return;
+    const code = rawCode.trim().toUpperCase();
 
     if (isMockMode) {
       setAttendees((prev) => [
@@ -210,15 +275,102 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
     }
   };
 
-  const handleExportExcel = () => {
-    if (attendees.length === 0) return;
-    const rows = attendees.map((a, idx) => ({
+  const handleManualCheckIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitManualCheckInCode(manualStudentCode);
+  };
+
+  const handleImportExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedClassId) return;
+    setImporting(true);
+    try {
+      const [data, XLSX] = await Promise.all([
+        file.arrayBuffer(),
+        import('xlsx'),
+      ]);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows: any[] = XLSX.utils.sheet_to_json(sheet);
+
+      const students = rows
+        .map((r) => ({
+          studentCode: String(
+            r.MSSV || r.mssv || r.studentCode || r['Mã SV'] || r['Mã sinh viên'] || '',
+          ).trim(),
+          fullName: String(
+            r['Họ và tên'] || r['Họ tên'] || r.fullName || r.name || '',
+          ).trim(),
+          phoneNumber: String(
+            r['SĐT'] || r['Số điện thoại'] || r.phoneNumber || r.phone || '',
+          ).trim(),
+        }))
+        .filter((s) => s.studentCode);
+
+      if (students.length === 0) {
+        alert('File Excel không có dữ liệu hợp lệ (cần cột MSSV, Họ và tên).');
+        return;
+      }
+
+      if (!isMockMode) {
+        const res = await apiClient.post(
+          `/classrooms/${selectedClassId}/import-students`,
+          { students },
+        );
+        const imported = res.data.data?.importedCount ?? students.length;
+        await loadClassrooms(true);
+        alert(`Đã nhập thành công ${imported} sinh viên vào lớp!`);
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Lỗi khi đọc hoặc import file Excel.');
+    } finally {
+      setImporting(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  // Gộp toàn bộ danh sách sinh viên trong lớp với trạng thái điểm danh realtime (memoized để không tính lại mỗi giây đếm ngược QR)
+  const mergedRows = useMemo(() => {
+    const attendeeIds = new Set(attendees.map((a) => a.studentId));
+    return [
+      ...attendees.map((a) => ({
+        studentId: a.studentId,
+        studentCode: a.studentCode,
+        fullName: a.fullName,
+        checkinTime: a.checkinTime,
+        distanceMeters: a.distanceMeters,
+        status: a.status || 'PRESENT',
+      })),
+      ...classRoster
+        .filter((r) => !attendeeIds.has(r.studentId))
+        .map((r) => ({
+          studentId: r.studentId,
+          studentCode: r.studentCode,
+          fullName: r.fullName,
+          checkinTime: null as string | null,
+          distanceMeters: null as number | null,
+          status: 'ABSENT',
+        })),
+    ];
+  }, [attendees, classRoster]);
+
+  const handleExportExcel = async () => {
+    if (mergedRows.length === 0) return;
+    const XLSX = await import('xlsx');
+    const rows = mergedRows.map((a, idx) => ({
       STT: idx + 1,
       MSSV: a.studentCode,
       'Họ và tên': a.fullName,
-      'Giờ điểm danh': new Date(a.checkinTime).toLocaleTimeString('vi-VN'),
-      'Khoảng cách GPS (m)': a.distanceMeters,
-      'Trạng thái': 'Có mặt',
+      'Giờ điểm danh': a.checkinTime
+        ? new Date(a.checkinTime).toLocaleTimeString('vi-VN')
+        : '—',
+      'Khoảng cách GPS (m)': a.distanceMeters ?? '—',
+      'Trạng thái':
+        a.status === 'PRESENT'
+          ? 'Có mặt'
+          : a.status === 'LATE'
+          ? 'Đi muộn'
+          : 'Chưa điểm danh',
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
@@ -361,9 +513,18 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
 
               <div className="mt-4 w-full divide-y divide-slate-100 rounded-xl bg-slate-50 px-4 py-2 text-[13px] text-slate-600">
                 <div className="flex items-center justify-between py-2">
-                  <span>Bán kính GPS</span>
+                  <span>Tọa độ tâm GPS</span>
+                  <span className="inline-flex items-center gap-1 font-medium tabular-nums text-slate-800">
+                    <MapPin size={14} className="text-emerald-600" />
+                    {Number(activeSession.sessionLat || 0).toFixed(5)},{' '}
+                    {Number(activeSession.sessionLong || 0).toFixed(5)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <span>Nguồn GPS & Bán kính</span>
                   <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-emerald-700">
-                    <MapPin size={14} /> {activeSession.allowedRadius} m
+                    {gpsSource === 'LIVE' ? 'GPS Giảng viên' : 'Tọa độ lớp'} ·{' '}
+                    {activeSession.allowedRadius} m
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-2">
@@ -395,12 +556,17 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
           )}
         </section>
 
-        {/* Right: Realtime Attendance Feed */}
+        {/* Right: Realtime Attendance Feed + Full Class Roster */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-7">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold tracking-[-0.01em] text-slate-900">
-              Danh sách có mặt ({attendees.length})
-            </h2>
+            <div>
+              <h2 className="text-lg font-semibold tracking-[-0.01em] text-slate-900">
+                Danh sách lớp ({attendees.length} / {Math.max(classRoster.length, attendees.length)} có mặt)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Hiển thị toàn bộ sĩ số đã ghi danh hoặc Import Excel của lớp.
+              </p>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               {activeSession && (
                 <form onSubmit={handleManualCheckIn} className="flex items-center gap-2">
@@ -409,7 +575,7 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
                     placeholder="Nhập MSSV điểm danh tay…"
                     value={manualStudentCode}
                     onChange={(e) => setManualStudentCode(e.target.value)}
-                    className="w-48 rounded-lg border border-slate-300 px-3 py-1.5 text-[13px] text-slate-900 focus:border-[#0068ff] focus:outline-none"
+                    className="w-44 rounded-lg border border-slate-300 px-3 py-1.5 text-[13px] text-slate-900 focus:border-[#0068ff] focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -420,9 +586,24 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
                   </button>
                 </form>
               )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={handleImportExcel}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={importing || !selectedClassId}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[13px] font-semibold text-[#0068ff] transition-colors hover:bg-blue-100 disabled:opacity-40"
+              >
+                <Upload size={15} /> {importing ? 'Đang nhập...' : 'Import Excel'}
+              </button>
               <button
                 onClick={handleExportExcel}
-                disabled={attendees.length === 0}
+                disabled={mergedRows.length === 0}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
               >
                 <Download size={15} /> Xuất Excel
@@ -430,9 +611,12 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
             </div>
           </div>
 
-          {attendees.length === 0 ? (
-            <div className="flex h-72 items-center justify-center rounded-xl bg-slate-50 text-sm text-slate-500">
-              Đang chờ sinh viên quét mã QR trên Zalo Mini App…
+          {mergedRows.length === 0 ? (
+            <div className="flex h-72 flex-col items-center justify-center rounded-xl bg-slate-50 px-6 text-center text-sm text-slate-500">
+              <p className="font-medium text-slate-700">Lớp học này chưa có sinh viên nào.</p>
+              <p className="mt-1 text-xs">
+                Bấm nút <strong>Import Excel</strong> ở góc trên để tải danh sách sinh viên (cột <code>MSSV</code>, <code>Họ và tên</code>, <code>SĐT</code>) hoặc đợi sinh viên đăng ký lớp trên Mini App.
+              </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -447,7 +631,7 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {attendees.map((sv) => (
+                  {mergedRows.map((sv) => (
                     <tr key={sv.studentId} className="hover:bg-slate-50/70">
                       <td className="py-3 pr-4 font-semibold tabular-nums text-[#0068ff]">
                         {sv.studentCode}
@@ -456,21 +640,41 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
                         {sv.fullName}
                       </td>
                       <td className="py-3 pr-4 tabular-nums text-slate-600">
-                        {new Date(sv.checkinTime).toLocaleTimeString('vi-VN')}
+                        {sv.checkinTime
+                          ? new Date(sv.checkinTime).toLocaleTimeString('vi-VN')
+                          : '—'}
                       </td>
                       <td className="py-3 pr-4 font-medium tabular-nums text-emerald-700">
-                        {sv.distanceMeters} m
+                        {sv.distanceMeters !== null ? `${sv.distanceMeters} m` : '—'}
                       </td>
                       <td className="py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-medium ${
-                            sv.status === 'LATE'
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-emerald-50 text-emerald-700'
-                          }`}
-                        >
-                          {sv.status === 'LATE' ? 'Đi muộn' : 'Có mặt'}
-                        </span>
+                        {sv.status === 'ABSENT' ? (
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[12px] font-medium text-slate-600">
+                              Chưa điểm danh
+                            </span>
+                            {activeSession && sv.studentCode !== '---' && (
+                              <button
+                                type="button"
+                                disabled={manualLoading}
+                                onClick={() => submitManualCheckInCode(sv.studentCode)}
+                                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40"
+                              >
+                                <Check size={12} /> Duyệt tay
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-medium ${
+                              sv.status === 'LATE'
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {sv.status === 'LATE' ? 'Đi muộn' : 'Có mặt'}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import * as XLSX from 'xlsx';
 import { Plus, Upload, Download, MapPin, Bot } from 'lucide-react';
 import apiClient from '../services/api';
 import { MOCK_CLASSROOMS, MOCK_RISK_RESULTS } from '../data/mockData';
@@ -102,6 +101,7 @@ export const ClassroomsPage: React.FC<ClassroomsPageProps> = ({ isMockMode }) =>
 
     const reader = new FileReader();
     reader.onload = async (evt) => {
+      const XLSX = await import('xlsx');
       const workbook = XLSX.read(evt.target?.result, { type: 'binary' });
       const rows: any[] = XLSX.utils.sheet_to_json(
         workbook.Sheets[workbook.SheetNames[0]],
@@ -128,7 +128,8 @@ export const ClassroomsPage: React.FC<ClassroomsPageProps> = ({ isMockMode }) =>
     reader.readAsBinaryString(file);
   };
 
-  const handleDownloadSampleExcel = () => {
+  const handleDownloadSampleExcel = async () => {
+    const XLSX = await import('xlsx');
     const sample = [
       { MSSV: '2311061023', 'Họ và tên': 'Đặng Lê Việt Hoàng', SDT: '0912345678' },
       { MSSV: '2311060812', 'Họ và tên': 'Nguyễn Minh Khôi', SDT: '0987654321' },
@@ -162,8 +163,9 @@ export const ClassroomsPage: React.FC<ClassroomsPageProps> = ({ isMockMode }) =>
     }
   };
 
-  const handleExportRiskReport = () => {
+  const handleExportRiskReport = async () => {
     if (riskResults.length === 0) return;
+    const XLSX = await import('xlsx');
     const rows = riskResults.map((r, i) => ({
       STT: i + 1,
       MSSV: r.studentCode,
