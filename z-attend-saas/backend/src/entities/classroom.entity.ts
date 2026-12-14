@@ -8,9 +8,14 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { User } from './user.entity';
+import { TruongHoc } from './truong-hoc.entity';
+import { KhoaBoMon } from './khoa-bo-mon.entity';
 import { ClassEnrollment } from './class-enrollment.entity';
 import { AttendanceSession } from './attendance-session.entity';
 import { LeaveRequest } from './leave-request.entity';
+import { CoSoDayHoc } from './co-so-day-hoc.entity';
+import { LichDay } from './lich-day.entity';
+import { BuoiHocBu } from './buoi-hoc-bu.entity';
 
 @Entity('classrooms')
 export class Classroom {
@@ -29,6 +34,27 @@ export class Classroom {
   @ManyToOne(() => User, (user) => user.managedClassrooms, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'lecturer_id' })
   lecturer: User;
+
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'truong_hoc_id' })
+  truongHocId: string | null;
+
+  @ManyToOne(() => TruongHoc, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'truong_hoc_id' })
+  truongHoc: TruongHoc | null;
+
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'khoa_bo_mon_id' })
+  khoaBoMonId: string | null;
+
+  @ManyToOne(() => KhoaBoMon, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'khoa_bo_mon_id' })
+  khoaBoMon: KhoaBoMon | null;
+
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'co_so_id' })
+  coSoId: string | null;
+
+  @ManyToOne(() => CoSoDayHoc, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'co_so_id' })
+  coSoDayHoc: CoSoDayHoc | null;
 
   @Column({ type: 'varchar', length: 50, name: 'room_code' })
   roomCode: string;
@@ -57,4 +83,10 @@ export class Classroom {
 
   @OneToMany(() => LeaveRequest, (request) => request.classroom)
   leaveRequests: LeaveRequest[];
+
+  @OneToMany(() => LichDay, (lich) => lich.lopHoc)
+  danhSachLichDay: LichDay[];
+
+  @OneToMany(() => BuoiHocBu, (buoi) => buoi.lopHoc)
+  danhSachBuoiHocBu: BuoiHocBu[];
 }

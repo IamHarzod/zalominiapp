@@ -36,43 +36,58 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Lưu Token QR Code với cửa sổ trễ 5s (TTL = 15s cho chu kỳ xoay 10s)
-   * Giúp token hiện tại và token liền trước cùng hợp lệ trong 5s chuyển giao
+   * Lưu Token QR Code theo cơ chế Token-as-Key gối đầu TTL (đổi mã mỗi 10s, TTL = 15s)
+   * Key chuẩn: qr:token:{qrToken} -> sessionId
    */
   async setQrToken(sessionId: string, qrToken: string, ttlSeconds = 15): Promise<void> {
-    const tokenKey = `session:${sessionId}:qr:${qrToken}`;
-    const latestKey = `session:${sessionId}:qr:latest`;
+    const khoaToken = `qr:token:${qrToken}`;
+    const khoaMoiNhat = `session:${sessionId}:qr:latest`;
+    const khoaDanhSachToken = `session:${sessionId}:qr:tokens`;
     await Promise.all([
-      this.client.set(tokenKey, '1', 'EX', ttlSeconds),
-      this.client.set(latestKey, qrToken, 'EX', ttlSeconds),
+      this.client.set(khoaToken, sessionId, 'EX', ttlSeconds),
+      this.client.set(khoaMoiNhat, qrToken, 'EX', ttlSeconds),
+      this.client.sadd(khoaDanhSachToken, qrToken),
+      this.client.expire(khoaDanhSachToken, Math.max(ttlSeconds * 2, 30)),
     ]);
   }
 
   /**
-   * Kiểm tra qrToken có còn nằm trong cửa sổ hợp lệ (TTL 15s) hay không
+   * Tra cứu sessionId từ qrToken (Token-as-Key)
+   */
+  async layPhienTheoQrToken(qrToken: string): Promise<string | null> {
+    return this.client.get(`qr:token:${qrToken}`);
+  }
+
+  /**
+   * Kiểm tra qrToken có thuộc đúng phiên và còn nằm trong cửa sổ hợp lệ (TTL 15s) hay không
    */
   async isValidQrToken(sessionId: string, qrToken: string): Promise<boolean> {
-    const tokenKey = `session:${sessionId}:qr:${qrToken}`;
-    const exists = await this.client.exists(tokenKey);
-    return exists === 1;
+    const phienId = await this.layPhienTheoQrToken(qrToken);
+    return phienId === sessionId;
   }
 
   /**
    * Lấy Token QR Code mới nhất của phiên (dùng cho màn chiếu mới join)
    */
   async getQrToken(sessionId: string): Promise<string | null> {
-    const latestKey = `session:${sessionId}:qr:latest`;
-    return this.client.get(latestKey);
+    const khoaMoiNhat = `session:${sessionId}:qr:latest`;
+    return this.client.get(khoaMoiNhat);
   }
 
   /**
-   * Xóa toàn bộ Token QR Code khi kết thúc phiên
+   * Xóa toàn bộ Token QR Code khi kết thúc phiên (không dùng KEYS *)
    */
   async deleteQrToken(sessionId: string): Promise<void> {
-    const pattern = `session:${sessionId}:qr:*`;
-    const keys = await this.client.keys(pattern);
-    if (keys.length > 0) {
-      await this.client.del(...keys);
+    const khoaMoiNhat = `session:${sessionId}:qr:latest`;
+    const khoaDanhSachToken = `session:${sessionId}:qr:tokens`;
+    const danhSachToken = await this.client.smembers(khoaDanhSachToken);
+    const danhSachKhoaXoa = [
+      khoaMoiNhat,
+      khoaDanhSachToken,
+      ...danhSachToken.map((token) => `qr:token:${token}`),
+    ];
+    if (danhSachKhoaXoa.length > 0) {
+      await this.client.del(...danhSachKhoaXoa);
     }
   }
 

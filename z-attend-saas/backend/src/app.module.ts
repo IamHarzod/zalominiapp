@@ -4,9 +4,15 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import {
+  TruongHoc,
+  KhoaBoMon,
+  HoSoSinhVien,
   User,
+  CoSoDayHoc,
   Classroom,
   ClassEnrollment,
+  LichDay,
+  BuoiHocBu,
   AttendanceSession,
   AttendanceRecord,
   LeaveRequest,
@@ -15,11 +21,17 @@ import {
 } from './entities';
 import { RedisModule } from './modules/redis/redis.module';
 import { ZaloModule } from './modules/zalo/zalo.module';
-import { AuthModule } from './modules/auth/auth.module';
-import { AttendanceModule } from './modules/attendance/attendance.module';
-import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
-import { LeaveRequestsModule } from './modules/leave-requests/leave-requests.module';
-import { ClassroomsModule } from './modules/classrooms/classrooms.module';
+import { XacThucModule } from './modules/xac-thuc/xac-thuc.module';
+import { DiemDanhModule } from './modules/diem-danh/diem-danh.module';
+import { TroLyAiModule } from './modules/tro-ly-ai/tro-ly-ai.module';
+import { DonXinNghiModule } from './modules/don-xin-nghi/don-xin-nghi.module';
+import { LopHocModule } from './modules/lop-hoc/lop-hoc.module';
+import { CoSoDayHocModule } from './modules/co-so-day-hoc/co-so-day-hoc.module';
+import { HocVienModule } from './modules/hoc-vien/hoc-vien.module';
+import { LichDayModule } from './modules/lich-day/lich-day.module';
+import { HocBuModule } from './modules/hoc-bu/hoc-bu.module';
+import { TruongHocModule } from './modules/truong-hoc/truong-hoc.module';
+import { HoSoSinhVienModule } from './modules/ho-so-sinh-vien/ho-so-sinh-vien.module';
 
 @Module({
   imports: [
@@ -40,9 +52,15 @@ import { ClassroomsModule } from './modules/classrooms/classrooms.module';
         password: config.get<string>('DB_PASSWORD', 'zattend_secret_password'),
         database: config.get<string>('DB_NAME', 'zattend_db'),
         entities: [
+          TruongHoc,
+          KhoaBoMon,
+          HoSoSinhVien,
           User,
+          CoSoDayHoc,
           Classroom,
           ClassEnrollment,
+          LichDay,
+          BuoiHocBu,
           AttendanceSession,
           AttendanceRecord,
           LeaveRequest,
@@ -57,11 +75,17 @@ import { ClassroomsModule } from './modules/classrooms/classrooms.module';
     RedisModule,
     // Nghiệp vụ Lab 1, Lab 2, Lab 4 & Lab 5
     ZaloModule,
-    AuthModule,
-    AttendanceModule,
-    AiAssistantModule,
-    LeaveRequestsModule,
-    ClassroomsModule,
+    XacThucModule,
+    DiemDanhModule,
+    TroLyAiModule,
+    DonXinNghiModule,
+    LopHocModule,
+    CoSoDayHocModule,
+    HocVienModule,
+    LichDayModule,
+    HocBuModule,
+    TruongHocModule,
+    HoSoSinhVienModule,
   ],
   controllers: [AppController],
   providers: [AppService],

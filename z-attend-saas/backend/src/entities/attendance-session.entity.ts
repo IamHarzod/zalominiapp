@@ -9,6 +9,9 @@ import {
 } from 'typeorm';
 import { Classroom } from './classroom.entity';
 import { AttendanceRecord } from './attendance-record.entity';
+import { CoSoDayHoc } from './co-so-day-hoc.entity';
+import { LichDay } from './lich-day.entity';
+import { BuoiHocBu } from './buoi-hoc-bu.entity';
 
 export enum SessionStatus {
   OPEN = 'OPEN',
@@ -27,6 +30,30 @@ export class AttendanceSession {
   @ManyToOne(() => Classroom, (classroom) => classroom.sessions, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'class_id' })
   classroom: Classroom;
+
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'co_so_id' })
+  coSoId: string | null;
+
+  @ManyToOne(() => CoSoDayHoc, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'co_so_id' })
+  coSoDayHoc: CoSoDayHoc | null;
+
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'lich_day_id' })
+  lichDayId: string | null;
+
+  @ManyToOne(() => LichDay, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'lich_day_id' })
+  lichDay: LichDay | null;
+
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'buoi_hoc_bu_id' })
+  buoiHocBuId: string | null;
+
+  @ManyToOne(() => BuoiHocBu, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'buoi_hoc_bu_id' })
+  buoiHocBu: BuoiHocBu | null;
+
+  @Column({ type: 'varchar', length: 200, nullable: true, name: 'ten_co_so_snapshot' })
+  tenCoSoSnapshot: string | null;
 
   @Column({ type: 'int', name: 'session_number' })
   sessionNumber: number;

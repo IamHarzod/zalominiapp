@@ -5,7 +5,12 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
+import { TruongHoc } from './truong-hoc.entity';
+import { KhoaBoMon } from './khoa-bo-mon.entity';
+import { HoSoSinhVien } from './ho-so-sinh-vien.entity';
 import { Classroom } from './classroom.entity';
 import { ClassEnrollment } from './class-enrollment.entity';
 import { AttendanceRecord } from './attendance-record.entity';
@@ -32,7 +37,9 @@ export class User {
   @Column({ type: 'varchar', length: 100, unique: true, name: 'zalo_user_id' })
   zaloUserId: string;
 
-  @Column({ type: 'varchar', length: 50, unique: true, nullable: true, name: 'student_code' })
+  // Không đặt unique toàn cục vì 2 trường khác nhau có thể trùng MSSV;
+  // ràng buộc UNIQUE(truong_hoc_id, ma_sinh_vien) được bảo vệ ở bảng ho_so_sinh_vien
+  @Column({ type: 'varchar', length: 50, nullable: true, name: 'student_code' })
   studentCode: string | null;
 
   @Column({ type: 'varchar', length: 20, unique: true, nullable: true, name: 'phone_number' })
@@ -40,6 +47,20 @@ export class User {
 
   @Column({ type: 'varchar', length: 150, name: 'full_name' })
   fullName: string;
+
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'truong_hoc_id' })
+  truongHocId: string | null;
+
+  @ManyToOne(() => TruongHoc, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'truong_hoc_id' })
+  truongHoc: TruongHoc | null;
+
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'khoa_bo_mon_id' })
+  khoaBoMonId: string | null;
+
+  @ManyToOne(() => KhoaBoMon, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'khoa_bo_mon_id' })
+  khoaBoMon: KhoaBoMon | null;
 
   @Column({ type: 'varchar', length: 200, nullable: true, name: 'school_name' })
   schoolName: string | null;
@@ -74,6 +95,9 @@ export class User {
   updatedAt: Date;
 
   // Relations
+  @OneToMany(() => HoSoSinhVien, (hoSo) => hoSo.nguoiDung)
+  danhSachHoSoSinhVien: HoSoSinhVien[];
+
   @OneToMany(() => Classroom, (classroom) => classroom.lecturer)
   managedClassrooms: Classroom[];
 

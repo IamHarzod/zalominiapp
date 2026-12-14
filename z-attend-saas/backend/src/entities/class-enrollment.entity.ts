@@ -3,6 +3,7 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  Index,
   ManyToOne,
   JoinColumn,
   Unique,
@@ -22,11 +23,12 @@ export enum RiskLevel {
 }
 
 @Entity('class_enrollments')
-@Unique(['classId', 'studentId'])
+@Unique(['classId', 'studentCode'])
 export class ClassEnrollment {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  @Index('IDX_class_enrollments_class_id')
   @Column({ type: 'varchar', length: 36, name: 'class_id' })
   classId: string;
 
@@ -34,12 +36,21 @@ export class ClassEnrollment {
   @JoinColumn({ name: 'class_id' })
   classroom: Classroom;
 
-  @Column({ type: 'varchar', length: 36, name: 'student_id' })
-  studentId: string;
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'student_id' })
+  studentId: string | null;
 
-  @ManyToOne(() => User, (user) => user.enrollments, { onDelete: 'CASCADE' })
+  @ManyToOne(() => User, (user) => user.enrollments, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'student_id' })
-  student: User;
+  student: User | null;
+
+  @Column({ type: 'varchar', length: 50, nullable: true, name: 'student_code' })
+  studentCode: string | null;
+
+  @Column({ type: 'varchar', length: 150, nullable: true, name: 'full_name' })
+  fullName: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true, name: 'phone_number' })
+  phoneNumber: string | null;
 
   @Column({
     type: 'enum',
