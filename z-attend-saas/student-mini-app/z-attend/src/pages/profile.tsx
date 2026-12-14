@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Avatar,
   Box,
@@ -8,6 +8,7 @@ import {
   Input,
   Modal,
   Page,
+  Select,
   Text,
   useSnackbar,
 } from 'zmp-ui';
@@ -20,6 +21,8 @@ import {
 } from '@/state/auth.state';
 import apiService from '@/services/api.service';
 
+const { Option } = Select;
+
 export default function ProfilePage() {
   const [user, setUser] = useAtom(userAtom);
   const setAccessToken = useSetAtom(accessTokenAtom);
@@ -27,7 +30,6 @@ export default function ProfilePage() {
   const setMyClasses = useSetAtom(myClassesAtom);
 
   const [fullName, setFullName] = useState(user?.fullName || '');
-  const [schoolName, setSchoolName] = useState(user?.schoolName || '');
   const [administrativeClass, setAdministrativeClass] = useState(
     user?.administrativeClass || '',
   );
@@ -37,8 +39,107 @@ export default function ProfilePage() {
   const [fullNameError, setFullNameError] = useState('');
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
+  // Song bằng / Văn bằng 2 (ho_so_sinh_vien)
+  const [danhSachHoSo, setDanhSachHoSo] = useState<any[]>([]);
+  const [danhSachTruong, setDanhSachTruong] = useState<any[]>([]);
+  const [hienModalThemHoSo, setHienModalThemHoSo] = useState(false);
+  const [truongMoiId, setTruongMoiId] = useState('');
+  const [khoaMoiId, setKhoaMoiId] = useState('');
+  const [mssvMoi, setMssvMoi] = useState('');
+  const [lopMoi, setLopMoi] = useState('');
+  const [khoaHocMoi, setKhoaHocMoi] = useState('');
+  const [dangXuLyHoSo, setDangXuLyHoSo] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { openSnackbar } = useSnackbar();
+
+  const taiDanhSachHoSo = async () => {
+    try {
+      const res = await apiService.get('/ho-so-sinh-vien');
+      setDanhSachHoSo(res.data.data || []);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    taiDanhSachHoSo();
+    apiService
+      .get('/truong-hoc')
+      .then((res) => {
+        const list = res.data.data || [];
+        setDanhSachTruong(list);
+        if (list.length > 0) {
+          setTruongMoiId(list[0].id);
+          setKhoaMoiId(list[0].danhSachKhoa?.[0]?.id || '');
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const danhSachKhoaMoi =
+    danhSachTruong.find((t) => t.id === truongMoiId)?.danhSachKhoa || [];
+
+  const handleChuyenHoSo = async (hoSoId: string) => {
+    setDangXuLyHoSo(true);
+    try {
+      const res = await apiService.post(`/ho-so-sinh-vien/${hoSoId}/kich-hoat`);
+      const updatedUser = res.data.data?.user;
+      if (updatedUser) {
+        setUser(updatedUser);
+        setAdministrativeClass(updatedUser.administrativeClass || '');
+        setCohort(updatedUser.cohort || '');
+      }
+      await taiDanhSachHoSo();
+      openSnackbar({
+        text: 'Đã chuyển sang hồ sơ học tập mới!',
+        type: 'success',
+      });
+    } catch (err: any) {
+      openSnackbar({
+        text: err?.response?.data?.message || 'Không thể chuyển hồ sơ.',
+        type: 'error',
+      });
+    } finally {
+      setDangXuLyHoSo(false);
+    }
+  };
+
+  const handleThemHoSoMoi = async () => {
+    if (!truongMoiId || !mssvMoi.trim()) {
+      openSnackbar({
+        text: 'Vui lòng chọn Trường và nhập MSSV mới.',
+        type: 'warning',
+      });
+      return;
+    }
+    setDangXuLyHoSo(true);
+    try {
+      await apiService.post('/ho-so-sinh-vien', {
+        truongHocId: truongMoiId,
+        khoaBoMonId: khoaMoiId || undefined,
+        maSinhVien: mssvMoi.trim(),
+        lopHanhChinh: lopMoi.trim() || undefined,
+        khoaHoc: khoaHocMoi.trim() || undefined,
+      });
+      setHienModalThemHoSo(false);
+      setMssvMoi('');
+      setLopMoi('');
+      setKhoaHocMoi('');
+      await taiDanhSachHoSo();
+      openSnackbar({
+        text: 'Đã thêm hồ sơ học tập mới (Song bằng / VB2)!',
+        type: 'success',
+      });
+    } catch (err: any) {
+      openSnackbar({
+        text: err?.response?.data?.message || 'Không thể thêm hồ sơ mới.',
+        type: 'error',
+      });
+    } finally {
+      setDangXuLyHoSo(false);
+    }
+  };
 
   if (!user) return null;
 
@@ -104,7 +205,6 @@ export default function ProfilePage() {
     try {
       const res = await apiService.patch('/auth/profile', {
         fullName: fullName.trim(),
-        schoolName: schoolName.trim(),
         administrativeClass: administrativeClass.trim(),
         cohort: cohort.trim(),
         avatarUrl,
@@ -212,19 +312,21 @@ export default function ProfilePage() {
               </Text>
             )}
           </Box>
-          <Input
-            label="Trường Đại học / Cao đẳng"
-            name="schoolName"
-            autoComplete="organization"
-            value={schoolName}
-            onChange={(e) => setSchoolName(e.target.value)}
-            placeholder="VD: ĐH Công nghệ TP.HCM (HUTECH)…"
-          />
+          <Box className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+            <Text className="text-xs font-medium text-slate-500">
+              Trường đang kích hoạt (khóa theo hồ sơ MSSV)
+            </Text>
+            <Text className="mt-0.5 text-sm font-semibold text-slate-900">
+              {user.schoolName || 'Chưa liên kết trường'}
+            </Text>
+          </Box>
           <Box className="grid grid-cols-2 gap-3">
             <Input
               label="Lớp hành chính"
               name="administrativeClass"
               autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
               spellCheck={false}
               value={administrativeClass}
               onChange={(e) => setAdministrativeClass(e.target.value)}
@@ -234,6 +336,8 @@ export default function ProfilePage() {
               label="Khóa học"
               name="cohort"
               autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
               spellCheck={false}
               value={cohort}
               onChange={(e) => setCohort(e.target.value)}
@@ -250,6 +354,64 @@ export default function ProfilePage() {
           >
             Lưu thay đổi
           </Button>
+        </Box>
+
+        {/* Hồ sơ học tập — Song bằng / Văn bằng 2 */}
+        <Box className="border-y border-slate-200 bg-white">
+          <Box className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5">
+            <Text.Title
+              size="small"
+              className="font-semibold tracking-[-0.01em] text-slate-900"
+            >
+              Hồ sơ học tập (Song bằng / VB2)
+            </Text.Title>
+            <button
+              type="button"
+              onClick={() => setHienModalThemHoSo(true)}
+              className="rounded-lg bg-[#0068ff]/10 px-2.5 py-1 text-xs font-semibold text-[#0068ff]"
+            >
+              + Thêm hồ sơ
+            </button>
+          </Box>
+
+          <Box className="divide-y divide-slate-100 px-4">
+            {danhSachHoSo.length === 0 ? (
+              <Box className="py-3 text-[13px] text-slate-500">
+                Đang dùng hồ sơ mặc định: {user.studentCode} — {user.schoolName}
+              </Box>
+            ) : (
+              danhSachHoSo.map((hs) => (
+                <Box
+                  key={hs.id}
+                  className="flex items-center justify-between gap-3 py-3"
+                >
+                  <Box className="min-w-0 flex-1">
+                    <Text className="truncate text-sm font-semibold text-slate-900">
+                      {hs.truongHoc?.tenTruong || 'Trường học'}
+                    </Text>
+                    <Text className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                      MSSV: <strong className="text-slate-800">{hs.maSinhVien}</strong>
+                      {hs.khoaBoMon?.tenKhoa ? ` • ${hs.khoaBoMon.tenKhoa}` : ''}
+                    </Text>
+                  </Box>
+                  {hs.laMacDinh ? (
+                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                      Đang dùng
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={dangXuLyHoSo}
+                      onClick={() => handleChuyenHoSo(hs.id)}
+                      className="rounded-lg border border-[#0068ff] px-2.5 py-1 text-xs font-semibold text-[#0068ff] disabled:opacity-40"
+                    >
+                      Chuyển sang
+                    </button>
+                  )}
+                </Box>
+              ))
+            )}
+          </Box>
         </Box>
 
         {/* Thông tin định danh khóa cứng */}
@@ -308,6 +470,80 @@ export default function ProfilePage() {
           </Button>
         </Box>
       </Box>
+
+      <Modal
+        visible={hienModalThemHoSo}
+        title="Thêm hồ sơ Song bằng / VB2"
+        description="Mỗi hồ sơ gắn chặt 1 Trường và 1 MSSV duy nhất trên cùng tài khoản Zalo của bạn."
+        onClose={() => setHienModalThemHoSo(false)}
+      >
+        <Box className="space-y-3 pt-2">
+          {danhSachTruong.length > 0 && (
+            <Select
+              label="Trường học"
+              value={truongMoiId}
+              onChange={(val) => {
+                const id = String(val);
+                setTruongMoiId(id);
+                const truong = danhSachTruong.find((t) => t.id === id);
+                setKhoaMoiId(truong?.danhSachKhoa?.[0]?.id || '');
+              }}
+            >
+              {danhSachTruong.map((t) => (
+                <Option key={t.id} value={t.id} title={t.tenTruong} />
+              ))}
+            </Select>
+          )}
+          {danhSachKhoaMoi.length > 0 && (
+            <Select
+              label="Khoa / Bộ môn"
+              value={khoaMoiId}
+              onChange={(val) => setKhoaMoiId(String(val))}
+            >
+              {danhSachKhoaMoi.map((k: any) => (
+                <Option key={k.id} value={k.id} title={k.tenKhoa} />
+              ))}
+            </Select>
+          )}
+          <Input
+            label="Mã số sinh viên (MSSV)"
+            placeholder="VD: 24520123"
+            value={mssvMoi}
+            onChange={(e) => setMssvMoi(e.target.value)}
+          />
+          <Box className="grid grid-cols-2 gap-2.5">
+            <Input
+              label="Lớp hành chính"
+              placeholder="VD: VB2-CNTT"
+              value={lopMoi}
+              onChange={(e) => setLopMoi(e.target.value)}
+            />
+            <Input
+              label="Khóa học"
+              placeholder="VD: K24"
+              value={khoaHocMoi}
+              onChange={(e) => setKhoaHocMoi(e.target.value)}
+            />
+          </Box>
+          <Box className="flex gap-2 pt-1">
+            <Button
+              fullWidth
+              variant="secondary"
+              onClick={() => setHienModalThemHoSo(false)}
+            >
+              Hủy
+            </Button>
+            <Button
+              fullWidth
+              loading={dangXuLyHoSo}
+              onClick={handleThemHoSoMoi}
+              className="bg-[#0068ff] text-white"
+            >
+              Thêm hồ sơ
+            </Button>
+          </Box>
+        </Box>
+      </Modal>
 
       <Modal
         visible={showLogoutModal}

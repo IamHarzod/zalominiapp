@@ -39,7 +39,7 @@ const LeaveRequestPage = lazy(() => import('@/pages/leave-request'));
 const ProfilePage = lazy(() => import('@/pages/profile'));
 
 const TabFallback = (
-  <Box className="flex min-h-screen items-center justify-center bg-[#f8fafc]">
+  <Box className="flex min-h-[100dvh] items-center justify-center bg-[#f8fafc]">
     <Text className="text-sm text-slate-500">Đang tải…</Text>
   </Box>
 );
@@ -147,7 +147,7 @@ const AppShell: React.FC = () => {
   // Auth Guard duy nhất: chưa đăng nhập thì chỉ hiện màn hình Đăng nhập Zalo
   if (!user) {
     return (
-      <Page className="flex min-h-screen flex-col bg-white text-slate-900">
+      <Page className="flex min-h-[100svh] flex-col bg-white text-slate-900">
         {/* Phần đầu: dải nhận diện thương hiệu Marine có lưới QR tinh tế */}
         <Box
           className="zattend-marine-stage relative flex flex-1 flex-col justify-end px-6 pb-10 text-white"
@@ -169,7 +169,12 @@ const AppShell: React.FC = () => {
         </Box>
 
         {/* Phần dưới: hành động đăng nhập neo đáy, tối ưu thao tác một tay */}
-        <Box className="bg-white px-6 pt-6 pb-8">
+        <Box
+          className="bg-white px-6 pt-6"
+          style={{
+            paddingBottom: 'calc(2rem + env(safe-area-inset-bottom, 0px))',
+          }}
+        >
           <Box className="divide-y divide-slate-100 border-y border-slate-100">
             <Box className="flex items-start gap-3 py-3">
               <Icon
@@ -254,7 +259,7 @@ const AppShell: React.FC = () => {
 
   // SPA 1-Shell duy nhất: chỉ render đúng 1 tab đang mở + 1 BottomNavigation cố định
   return (
-    <Box className="relative min-h-screen bg-[#f8fafc]">
+    <Box className="relative min-h-[100dvh] bg-[#f8fafc]">
       <Suspense fallback={TabFallback}>
         <Box key={activeTab} className="zattend-tab-enter">
           {activeTab === 'home' && <HomePage />}

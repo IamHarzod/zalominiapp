@@ -1,13 +1,13 @@
 module.exports = {
-  darkMode: ["selector", '[zaui-theme="dark"]'],
-  purge: {
-    enabled: true,
-    content: ["./src/**/*.{js,jsx,ts,tsx,vue}"],
+  darkMode: ['selector', '[zaui-theme="dark"]'],
+  content: ['./src/**/*.{js,jsx,ts,tsx,vue}'],
+  future: {
+    hoverOnlyWhenSupported: true,
   },
   theme: {
     extend: {
       fontFamily: {
-        mono: ["Roboto Mono", "monospace"],
+        mono: ['Roboto Mono', 'monospace'],
       },
     },
   },

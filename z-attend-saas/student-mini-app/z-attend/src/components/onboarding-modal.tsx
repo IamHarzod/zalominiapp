@@ -25,6 +25,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   defaultName = '',
   onSuccess,
 }) => {
+  const [danhSachTruong, setDanhSachTruong] = useState<any[]>([]);
+  const [truongHocId, setTruongHocId] = useState('');
+  const [khoaBoMonId, setKhoaBoMonId] = useState('');
   const [schoolName, setSchoolName] = useState('Trường Đại học Công nghệ Thông tin (UIT)');
   const [administrativeClass, setAdministrativeClass] = useState('');
   const [cohort, setCohort] = useState('');
@@ -36,6 +39,29 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [, setAccessToken] = useAtom(accessTokenAtom);
   const [, setUser] = useAtom(userAtom);
   const { openSnackbar } = useSnackbar();
+
+  useEffect(() => {
+    if (!visible) return;
+    apiService
+      .get('/truong-hoc')
+      .then((res) => {
+        const list = res.data.data || [];
+        setDanhSachTruong(list);
+        if (list.length > 0 && !truongHocId) {
+          setTruongHocId(list[0].id);
+          setSchoolName(list[0].tenTruong);
+          if (list[0].danhSachKhoa?.length > 0) {
+            setKhoaBoMonId(list[0].danhSachKhoa[0].id);
+          }
+        }
+      })
+      .catch(() => {
+        // Fallback giữ schoolName mặc định nếu backend chưa sẵn sàng
+      });
+  }, [visible]);
+
+  const danhSachKhoa =
+    danhSachTruong.find((t) => t.id === truongHocId)?.danhSachKhoa || [];
 
   useEffect(() => {
     if (defaultName && !fullName) {
@@ -67,6 +93,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       const response = await apiService.post(
         '/auth/student/bind-profile',
         {
+          truongHocId: truongHocId || undefined,
+          khoaBoMonId: khoaBoMonId || undefined,
           schoolName: schoolName.trim(),
           administrativeClass: administrativeClass.trim(),
           cohort: cohort.trim(),
@@ -115,26 +143,55 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     >
       <Box className="space-y-3 pt-2">
         <Box>
-          <Select
-            label="Trường đang theo học"
-            value={schoolName}
-            onChange={(val) => setSchoolName(String(val))}
-          >
-            <Option
-              value="Trường Đại học Công nghệ Thông tin (UIT)"
-              title="ĐH Công nghệ Thông tin (UIT)"
-            />
-            <Option
-              value="Trường Đại học Bách Khoa (HCMUT)"
-              title="ĐH Bách Khoa (HCMUT)"
-            />
-            <Option
-              value="Trường Đại học Khoa học Tự nhiên (HCMUS)"
-              title="ĐH Khoa học Tự nhiên (HCMUS)"
-            />
-            <Option value="Trường Đại học FPT" title="ĐH FPT" />
-          </Select>
+          {danhSachTruong.length > 0 ? (
+            <Select
+              label="Trường đang theo học"
+              value={truongHocId}
+              onChange={(val) => {
+                const id = String(val);
+                setTruongHocId(id);
+                const truong = danhSachTruong.find((t) => t.id === id);
+                if (truong) {
+                  setSchoolName(truong.tenTruong);
+                  setKhoaBoMonId(truong.danhSachKhoa?.[0]?.id || '');
+                }
+              }}
+            >
+              {danhSachTruong.map((t) => (
+                <Option key={t.id} value={t.id} title={t.tenTruong} />
+              ))}
+            </Select>
+          ) : (
+            <Select
+              label="Trường đang theo học"
+              value={schoolName}
+              onChange={(val) => setSchoolName(String(val))}
+            >
+              <Option
+                value="Trường Đại học Công nghệ Thông tin (UIT)"
+                title="ĐH Công nghệ Thông tin (UIT)"
+              />
+              <Option
+                value="Trường Đại học Bách Khoa (HCMUT)"
+                title="ĐH Bách Khoa (HCMUT)"
+              />
+            </Select>
+          )}
         </Box>
+
+        {danhSachKhoa.length > 0 && (
+          <Box>
+            <Select
+              label="Khoa / Bộ môn"
+              value={khoaBoMonId}
+              onChange={(val) => setKhoaBoMonId(String(val))}
+            >
+              {danhSachKhoa.map((k: any) => (
+                <Option key={k.id} value={k.id} title={k.tenKhoa} />
+              ))}
+            </Select>
+          </Box>
+        )}
 
         <Box className="grid grid-cols-2 gap-2.5">
           <Box>
@@ -165,6 +222,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </Text>
           <Input
             placeholder="Ví dụ: 2021001"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
             value={studentCode}
             onChange={(e) => setStudentCode(e.target.value)}
           />

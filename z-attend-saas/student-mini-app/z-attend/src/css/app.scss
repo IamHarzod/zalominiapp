@@ -26,6 +26,8 @@ body {
     Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
   text-rendering: optimizeLegibility;
 }
 
@@ -36,10 +38,32 @@ body {
 
 button,
 a,
+[role='button'],
+[role='tab'],
 input,
 select,
 textarea {
   touch-action: manipulation;
+}
+
+button,
+[role='button'],
+[role='tab'],
+.zaui-bottom-navigation-item {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Prevent iOS WKWebView auto-zoom on inputs without disabling user zoom */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  .zaui-input,
+  .zaui-input-textarea {
+    font-size: 16px;
+  }
 }
 
 .page {
@@ -170,6 +194,7 @@ textarea {
   border-top: 1px solid var(--border-hairline);
   background-color: rgba(255, 255, 255, 0.96) !important;
   backdrop-filter: blur(12px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .zaui-bottom-navigation-item {

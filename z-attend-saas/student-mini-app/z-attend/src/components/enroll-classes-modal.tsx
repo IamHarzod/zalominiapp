@@ -8,6 +8,8 @@ interface AvailableClass {
   name: string;
   roomCode: string;
   lecturerName: string;
+  tenKhoa?: string | null;
+  cungKhoa?: boolean;
   isEnrolled: boolean;
 }
 
@@ -25,8 +27,14 @@ export const EnrollClassesModal: React.FC<EnrollClassesModalProps> = ({
   onEnrolled,
 }) => {
   const [classes, setClasses] = useState<AvailableClass[]>([]);
+  const [chiXemCungKhoa, setChiXemCungKhoa] = useState(false);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const { openSnackbar } = useSnackbar();
+
+  const coLopCungKhoa = classes.some((c) => c.cungKhoa);
+  const danhSachHienThi = chiXemCungKhoa
+    ? classes.filter((c) => c.cungKhoa)
+    : classes;
 
   const fetchAvailableClasses = async () => {
     try {
@@ -81,19 +89,54 @@ export const EnrollClassesModal: React.FC<EnrollClassesModalProps> = ({
         },
       ]}
     >
-      <Box className="mt-2 max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
-        {classes.map((cls) => (
+      {coLopCungKhoa && (
+        <Box className="mt-2 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setChiXemCungKhoa(false)}
+            className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+              !chiXemCungKhoa
+                ? 'bg-[#0068ff] text-white'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            Toàn trường ({classes.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setChiXemCungKhoa(true)}
+            className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+              chiXemCungKhoa
+                ? 'bg-[#0068ff] text-white'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            Khoa của tôi ({classes.filter((c) => c.cungKhoa).length})
+          </button>
+        </Box>
+      )}
+
+      <Box className="mt-2 max-h-80 divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white">
+        {danhSachHienThi.map((cls) => (
           <Box key={cls.id} className="p-3.5">
             <Box className="flex items-start justify-between gap-2">
               <Box className="min-w-0 flex-1">
-                <Text className="text-[13px] font-semibold text-[#0068ff]">
-                  {cls.code}
-                </Text>
+                <Box className="flex items-center gap-1.5">
+                  <Text className="text-[13px] font-semibold text-[#0068ff]">
+                    {cls.code}
+                  </Text>
+                  {cls.cungKhoa && (
+                    <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#0068ff]">
+                      Cùng khoa
+                    </span>
+                  )}
+                </Box>
                 <Text className="mt-0.5 text-sm font-semibold text-slate-900">
                   {cls.name}
                 </Text>
                 <Text className="mt-0.5 text-[13px] text-slate-500">
                   Phòng {cls.roomCode} • {cls.lecturerName}
+                  {cls.tenKhoa ? ` • ${cls.tenKhoa}` : ''}
                 </Text>
               </Box>
             </Box>

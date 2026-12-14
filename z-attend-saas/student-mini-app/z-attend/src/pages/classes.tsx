@@ -131,6 +131,7 @@ export default function ClassesPage() {
             name="classSearch"
             aria-label="Tìm kiếm lớp học phần"
             autoComplete="off"
+            enterKeyHint="search"
             placeholder="Tìm mã lớp, tên môn học hoặc giảng viên…"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}

@@ -53,6 +53,79 @@ export async function getZaloPhoneTokenSafe(): Promise<string> {
   return res.token;
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const QR_TOKEN_REGEX = /^QR_[A-Za-z0-9_-]{8,}$/;
+
+export class AttendanceQrError extends Error {
+  code: 'INVALID_QR' | 'CAMERA_ERROR' | 'GPS_TIMEOUT' | 'DESKTOP_BROWSER_MODE';
+
+  constructor(
+    code: 'INVALID_QR' | 'CAMERA_ERROR' | 'GPS_TIMEOUT' | 'DESKTOP_BROWSER_MODE',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'AttendanceQrError';
+    this.code = code;
+  }
+}
+
+export function parseAttendanceQrContent(rawContent: string): {
+  sessionId: string;
+  qrToken: string;
+} {
+  const trimmed = rawContent.trim();
+  let sessionId = '';
+  let qrToken = '';
+
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      sessionId = typeof parsed?.sessionId === 'string' ? parsed.sessionId.trim() : '';
+      qrToken = typeof parsed?.qrToken === 'string' ? parsed.qrToken.trim() : '';
+    } catch {
+      throw new AttendanceQrError(
+        'INVALID_QR',
+        'Mã QR không phải mã điểm danh Z-Attend. Vui lòng quét mã QR trên màn chiếu của giảng viên.',
+      );
+    }
+  } else {
+    const parts = trimmed.split('|');
+    if (parts.length === 2) {
+      sessionId = parts[0].trim();
+      qrToken = parts[1].trim();
+    }
+  }
+
+  if (!UUID_REGEX.test(sessionId) || !QR_TOKEN_REGEX.test(qrToken)) {
+    throw new AttendanceQrError(
+      'INVALID_QR',
+      'Mã QR không phải mã điểm danh Z-Attend. Vui lòng quét mã QR trên màn chiếu của giảng viên.',
+    );
+  }
+
+  return { sessionId, qrToken };
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, errorMessage: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new AttendanceQrError('GPS_TIMEOUT', errorMessage));
+    }, ms);
+
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 export async function getZaloLocationTokenSafe(): Promise<{
   lat: number;
   long: number;
@@ -60,68 +133,122 @@ export async function getZaloLocationTokenSafe(): Promise<{
   if (!isRunningInZaloApp()) {
     return { lat: 10.7769, long: 106.7009 };
   }
-  try {
-    const res: any = await getLocation({});
-    if (res?.latitude && res?.longitude) {
-      return {
-        lat: Number(res.latitude),
-        long: Number(res.longitude),
-      };
-    }
-  } catch {
-    // Thử fallback sang HTML5 Geolocation thật của điện thoại
-  }
 
-  return new Promise((resolve, reject) => {
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) =>
-          resolve({
-            lat: Number(pos.coords.latitude.toFixed(6)),
-            long: Number(pos.coords.longitude.toFixed(6)),
-          }),
-        () =>
-          reject(
-            new Error(
-              'Không lấy được vị trí GPS. Vui lòng bật Định vị (Location) cho Zalo.',
-            ),
-          ),
-        { enableHighAccuracy: true, timeout: 8000 },
+  // Bước 1: Thử Zalo SDK getLocation với timeout cứng 3 giây để không bao giờ treo
+  try {
+      const res: any = await withTimeout(
+        getLocation({}),
+        3000,
+        'Zalo getLocation timeout',
       );
-    } else {
-      reject(new Error('Thiết bị không hỗ trợ định vị GPS.'));
+      const lat = Number(res?.latitude);
+      const long = Number(res?.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(long) && (lat !== 0 || long !== 0)) {
+        return { lat, long };
+      }
+    } catch {
+      // Fallback sang HTML5 Geolocation của điện thoại
     }
-  });
-}
 
-export async function scanAttendanceQR(): Promise<{
-  sessionId: string;
-  qrToken: string;
-} | null> {
-  if (!isRunningInZaloApp()) {
-    throw new Error('DESKTOP_BROWSER_MODE');
+    // Bước 2: Fallback HTML5 Geolocation kèm timeout cứng 6 giây (kể cả khi WebView không gọi callback)
+    return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+          reject(
+            new AttendanceQrError(
+              'GPS_TIMEOUT',
+              'Thiết bị không hỗ trợ định vị GPS.',
+            ),
+          );
+          return;
+        }
+
+        let settled = false;
+        const guardTimer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(
+            new AttendanceQrError(
+              'GPS_TIMEOUT',
+              'Quá thời gian lấy vị trí GPS. Vui lòng bật Định vị (Location) cho Zalo và thử lại.',
+            ),
+          );
+        }, 6500);
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(guardTimer);
+            resolve({
+              lat: Number(pos.coords.latitude.toFixed(6)),
+              long: Number(pos.coords.longitude.toFixed(6)),
+            });
+          },
+          () => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(guardTimer);
+            reject(
+              new AttendanceQrError(
+                'GPS_TIMEOUT',
+                'Không lấy được vị trí GPS. Vui lòng bật Định vị (Location) cho Zalo và thử lại.',
+              ),
+            );
+          },
+          { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 },
+        );
+      });
   }
 
-  const { content } = await scanQRCode({});
-  if (!content) return null;
-
-  if (content.startsWith('{')) {
-    const parsed = JSON.parse(content);
-    return { sessionId: parsed.sessionId, qrToken: parsed.qrToken };
+function isUserCancelledScan(err: any): boolean {
+    const code = Number(err?.code);
+    const msg = String(err?.message || '').toLowerCase();
+    return (
+      code === -1401 ||
+      code === -201 ||
+      msg.includes('cancel') ||
+      msg.includes('hủy') ||
+      msg.includes('huỷ') ||
+      msg.includes('close')
+    );
   }
-  const [sessionId, qrToken] = content.split('|');
-  return { sessionId, qrToken };
-}
 
-export async function pickEvidenceImages(): Promise<string[]> {
-  try {
-    const { filePaths } = await chooseImage({
-      count: 1,
-      sourceType: ['album', 'camera'],
-    });
-    return filePaths || [];
-  } catch {
-    return [];
+  export async function scanAttendanceQR(): Promise<{
+    sessionId: string;
+    qrToken: string;
+  } | null> {
+    if (!isRunningInZaloApp()) {
+      throw new AttendanceQrError('DESKTOP_BROWSER_MODE', 'DESKTOP_BROWSER_MODE');
+    }
+
+    let content = '';
+    try {
+      const res = await scanQRCode({});
+      content = typeof res?.content === 'string' ? res.content : '';
+    } catch (err: any) {
+      if (isUserCancelledScan(err)) {
+        return null;
+      }
+      throw new AttendanceQrError(
+        'CAMERA_ERROR',
+        'Không thể mở Camera quét mã QR. Vui lòng cấp quyền Camera cho Zalo.',
+      );
+    }
+
+    if (!content.trim()) return null;
+
+    return parseAttendanceQrContent(content);
   }
-}
+
+  export async function pickEvidenceImages(): Promise<string[]> {
+    try {
+      const { filePaths } = await chooseImage({
+        count: 1,
+        sourceType: ['album', 'camera'],
+      });
+      return filePaths || [];
+    } catch {
+      return [];
+    }
+  }
 
