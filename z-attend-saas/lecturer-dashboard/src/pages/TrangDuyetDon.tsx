@@ -3,11 +3,11 @@ import { Check, X } from 'lucide-react';
 import apiClient from '../services/api';
 import { MOCK_LEAVE_REQUESTS } from '../data/mockData';
 
-interface LeaveReviewPageProps {
+interface TrangDuyetDonProps {
   isMockMode: boolean;
 }
 
-export const LeaveReviewPage: React.FC<LeaveReviewPageProps> = ({ isMockMode }) => {
+export const TrangDuyetDon: React.FC<TrangDuyetDonProps> = ({ isMockMode }) => {
   const [requests, setRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 

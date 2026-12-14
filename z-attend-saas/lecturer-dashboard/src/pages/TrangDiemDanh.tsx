@@ -21,12 +21,14 @@ interface RosterStudent {
   phoneNumber?: string;
 }
 
-interface LiveCheckinPageProps {
+interface TrangDiemDanhProps {
   isMockMode: boolean;
 }
 
-export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) => {
+export const TrangDiemDanh: React.FC<TrangDiemDanhProps> = ({ isMockMode }) => {
   const [classrooms, setClassrooms] = useState<any[]>([]);
+  const [danhSachCoSo, setDanhSachCoSo] = useState<any[]>([]);
+  const [coSoDangChon, setCoSoDangChon] = useState('');
   const [selectedClassId, setSelectedClassId] = useState('');
   const [sessionNumber, setSessionNumber] = useState(12);
   const [allowedRadius, setAllowedRadius] = useState(50);
@@ -52,7 +54,11 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
     }
 
     try {
-      const res = await apiClient.get('/classrooms');
+      const [res, resCoSo] = await Promise.all([
+        apiClient.get('/classrooms'),
+        apiClient.get('/co-so-day-hoc').catch(() => ({ data: { data: [] } })),
+      ]);
+      setDanhSachCoSo(resCoSo.data.data || []);
       const list = res.data.data || [];
       if (list.length > 0) {
         setClassrooms(list);
@@ -81,12 +87,12 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
   const classRoster: RosterStudent[] = useMemo(
     () =>
       (selectedClass?.enrollments || [])
-        .filter((e: any) => e?.student)
+        .filter((e: any) => e?.student || e?.studentCode)
         .map((e: any) => ({
-          studentId: e.student.id,
-          studentCode: e.student.studentCode || '---',
-          fullName: e.student.fullName || 'Sinh viên',
-          phoneNumber: e.student.phoneNumber,
+          studentId: e.student?.id || e.id,
+          studentCode: e.student?.studentCode || e.studentCode || '---',
+          fullName: e.student?.fullName || e.fullName || 'Sinh viên',
+          phoneNumber: e.student?.phoneNumber || e.phoneNumber,
         })),
     [selectedClass],
   );
@@ -196,6 +202,7 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
 
       const res = await apiClient.post('/attendance/sessions/start', {
         classId: selectedClassId,
+        coSoId: coSoDangChon || undefined,
         sessionNumber: Number(sessionNumber),
         sessionLat: coords.lat,
         sessionLong: coords.long,
@@ -417,6 +424,38 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
             </select>
           </div>
 
+          {danhSachCoSo.length > 0 && (
+            <div>
+              <label
+                htmlFor="coso-select"
+                className="block text-[13px] font-medium text-slate-600"
+              >
+                Cơ sở dạy học
+              </label>
+              <select
+                id="coso-select"
+                value={coSoDangChon}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setCoSoDangChon(id);
+                  const cs = danhSachCoSo.find((item) => item.id === id);
+                  if (cs?.banKinhMacDinh) {
+                    setAllowedRadius(Number(cs.banKinhMacDinh));
+                  }
+                }}
+                disabled={!!activeSession}
+                className="mt-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-[#0068ff] focus:outline-none disabled:bg-slate-100"
+              >
+                <option value="">Tự động theo GPS / Lớp</option>
+                {danhSachCoSo.map((cs) => (
+                  <option key={cs.id} value={cs.id}>
+                    {cs.tenCoSo} ({cs.banKinhMacDinh} m)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label
               htmlFor="session-num"
@@ -512,6 +551,14 @@ export const LiveCheckinPage: React.FC<LiveCheckinPageProps> = ({ isMockMode }) 
               </div>
 
               <div className="mt-4 w-full divide-y divide-slate-100 rounded-xl bg-slate-50 px-4 py-2 text-[13px] text-slate-600">
+                {activeSession.tenCoSoSnapshot && (
+                  <div className="flex items-center justify-between py-2">
+                    <span>Cơ sở dạy học</span>
+                    <span className="font-semibold text-slate-900">
+                      {activeSession.tenCoSoSnapshot}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between py-2">
                   <span>Tọa độ tâm GPS</span>
                   <span className="inline-flex items-center gap-1 font-medium tabular-nums text-slate-800">

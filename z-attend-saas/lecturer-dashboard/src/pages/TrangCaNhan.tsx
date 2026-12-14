@@ -1,8 +1,8 @@
-import React, { useRef, useState } from 'react';
-import { ArrowLeft, Camera, LogOut, Save, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Camera, Lock, LogOut, Save, ShieldCheck } from 'lucide-react';
 import apiClient from '../services/api';
 
-interface ProfilePageProps {
+interface TrangCaNhanProps {
   lecturer: any;
   isMockMode: boolean;
   onUpdated: (updatedUser: any) => void;
@@ -10,7 +10,7 @@ interface ProfilePageProps {
   onLogout: () => void;
 }
 
-export const ProfilePage: React.FC<ProfilePageProps> = ({
+export const TrangCaNhan: React.FC<TrangCaNhanProps> = ({
   lecturer,
   isMockMode,
   onUpdated,
@@ -19,12 +19,36 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 }) => {
   const [fullName, setFullName] = useState(lecturer?.fullName || '');
   const [phoneNumber, setPhoneNumber] = useState(lecturer?.phoneNumber || '');
-  const [schoolName, setSchoolName] = useState(lecturer?.schoolName || '');
+  const [truongHocId, setTruongHocId] = useState(lecturer?.truongHocId || '');
+  const [khoaBoMonId, setKhoaBoMonId] = useState(lecturer?.khoaBoMonId || '');
+  const [daCoLopHoc, setDaCoLopHoc] = useState(Boolean(lecturer?.daCoLopHoc));
+  const [danhSachTruong, setDanhSachTruong] = useState<any[]>([]);
   const [avatarUrl, setAvatarUrl] = useState(lecturer?.avatarUrl || '');
   const [saving, setSaving] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (isMockMode) return;
+    Promise.all([
+      apiClient.get('/truong-hoc').catch(() => ({ data: { data: [] } })),
+      apiClient.get('/auth/profile').catch(() => ({ data: { data: null } })),
+    ]).then(([resTruong, resProfile]) => {
+      setDanhSachTruong(resTruong.data.data || []);
+      const p = resProfile.data.data;
+      if (p) {
+        setTruongHocId(p.truongHocId || '');
+        setKhoaBoMonId(p.khoaBoMonId || '');
+        setDaCoLopHoc(Boolean(p.daCoLopHoc));
+      }
+    });
+  }, [isMockMode]);
+
+  const danhSachKhoa = useMemo(() => {
+    const truong = danhSachTruong.find((t) => t.id === truongHocId);
+    return truong?.danhSachKhoa || [];
+  }, [danhSachTruong, truongHocId]);
 
   const compressAvatar = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -83,7 +107,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           ...lecturer,
           fullName: fullName.trim(),
           phoneNumber: phoneNumber.trim(),
-          schoolName: schoolName.trim(),
+          truongHocId: truongHocId || null,
+          khoaBoMonId: khoaBoMonId || null,
           avatarUrl,
         });
         setMessage({ type: 'success', text: 'Đã lưu thay đổi (Chế độ Mock Preview).' });
@@ -93,7 +118,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       const res = await apiClient.patch('/auth/profile', {
         fullName: fullName.trim(),
         phoneNumber: phoneNumber.trim(),
-        schoolName: schoolName.trim(),
+        truongHocId: truongHocId || undefined,
+        khoaBoMonId: khoaBoMonId || undefined,
         avatarUrl,
       });
       onUpdated(res.data.data);
@@ -235,20 +261,55 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <div>
             <label
               htmlFor="lecturer-school"
+              className="flex items-center gap-1.5 text-sm font-medium text-slate-700"
+            >
+              Trường công tác
+              {daCoLopHoc && (
+                <span className="inline-flex items-center gap-0.5 text-xs font-normal text-slate-400">
+                  <Lock size={12} /> Đã khóa vì đã có lớp
+                </span>
+              )}
+            </label>
+            <select
+              id="lecturer-school"
+              value={truongHocId}
+              disabled={daCoLopHoc}
+              onChange={(e) => {
+                setTruongHocId(e.target.value);
+                setKhoaBoMonId('');
+              }}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus-visible:border-[#0068ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff]/20 disabled:bg-slate-100 disabled:text-slate-500"
+            >
+              <option value="">— Chọn Trường đại học —</option>
+              {danhSachTruong.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.tenTruong}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="lecturer-faculty"
               className="block text-sm font-medium text-slate-700"
             >
-              Trường / Khoa công tác
+              Khoa / Bộ môn
             </label>
-            <input
-              id="lecturer-school"
-              name="schoolName"
-              type="text"
-              autoComplete="organization"
-              value={schoolName}
-              onChange={(e) => setSchoolName(e.target.value)}
-              placeholder="VD: Khoa CNTT - ĐH Công nghệ TP.HCM…"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus-visible:border-[#0068ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff]/20"
-            />
+            <select
+              id="lecturer-faculty"
+              value={khoaBoMonId}
+              disabled={!truongHocId}
+              onChange={(e) => setKhoaBoMonId(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus-visible:border-[#0068ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff]/20 disabled:bg-slate-100 disabled:text-slate-500"
+            >
+              <option value="">— Chọn Khoa / Bộ môn —</option>
+              {danhSachKhoa.map((k: any) => (
+                <option key={k.id} value={k.id}>
+                  {k.tenKhoa}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

@@ -3,12 +3,14 @@ import { Plus, Upload, Download, MapPin, Bot } from 'lucide-react';
 import apiClient from '../services/api';
 import { MOCK_CLASSROOMS, MOCK_RISK_RESULTS } from '../data/mockData';
 
-interface ClassroomsPageProps {
+interface TrangLopHocProps {
   isMockMode: boolean;
 }
 
-export const ClassroomsPage: React.FC<ClassroomsPageProps> = ({ isMockMode }) => {
+export const TrangLopHoc: React.FC<TrangLopHocProps> = ({ isMockMode }) => {
   const [classrooms, setClassrooms] = useState<any[]>([]);
+  const [danhSachCoSo, setDanhSachCoSo] = useState<any[]>([]);
+  const [coSoId, setCoSoId] = useState('');
   const [showModal, setShowModal] = useState(false);
 
   const [code, setCode] = useState('');
@@ -30,7 +32,11 @@ export const ClassroomsPage: React.FC<ClassroomsPageProps> = ({ isMockMode }) =>
       return;
     }
     try {
-      const res = await apiClient.get('/classrooms');
+      const [res, resCoSo] = await Promise.all([
+        apiClient.get('/classrooms'),
+        apiClient.get('/co-so-day-hoc').catch(() => ({ data: { data: [] } })),
+      ]);
+      setDanhSachCoSo(resCoSo.data.data || []);
       const list = res.data.data || [];
       setClassrooms(list.length > 0 ? list : MOCK_CLASSROOMS);
     } catch {
@@ -78,6 +84,7 @@ export const ClassroomsPage: React.FC<ClassroomsPageProps> = ({ isMockMode }) =>
         code,
         name,
         roomCode,
+        coSoId: coSoId || undefined,
         defaultLat: Number(lat),
         defaultLong: Number(long),
         allowedRadius: Number(radius),
@@ -86,6 +93,7 @@ export const ClassroomsPage: React.FC<ClassroomsPageProps> = ({ isMockMode }) =>
       setCode('');
       setName('');
       setRoomCode('');
+      setCoSoId('');
       fetchClassrooms();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Lỗi tạo lớp học');
@@ -226,6 +234,18 @@ export const ClassroomsPage: React.FC<ClassroomsPageProps> = ({ isMockMode }) =>
                 {cls.name}
               </h2>
               <div className="mt-3 space-y-1 text-[13px] text-slate-600 tabular-nums">
+                {(cls.truongHoc?.maTruong || cls.khoaBoMon?.tenKhoa) && (
+                  <p className="font-medium text-[#0068ff]">
+                    {[cls.truongHoc?.maTruong, cls.khoaBoMon?.tenKhoa]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+                {cls.coSoDayHoc?.tenCoSo && (
+                  <p className="font-medium text-slate-800">
+                    Cơ sở: {cls.coSoDayHoc.tenCoSo}
+                  </p>
+                )}
                 <p>
                   GPS: {cls.defaultLat}, {cls.defaultLong} (R = {cls.allowedRadius} m)
                 </p>
@@ -358,6 +378,34 @@ export const ClassroomsPage: React.FC<ClassroomsPageProps> = ({ isMockMode }) =>
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
+            {danhSachCoSo.length > 0 && (
+              <div>
+                <label className="block text-[13px] font-medium text-slate-600">
+                  Cơ sở dạy học (điểm neo GPS)
+                </label>
+                <select
+                  value={coSoId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setCoSoId(id);
+                    const cs = danhSachCoSo.find((item) => item.id === id);
+                    if (cs) {
+                      setLat(Number(cs.viDo));
+                      setLong(Number(cs.kinhDo));
+                      setRadius(Number(cs.banKinhMacDinh || 50));
+                    }
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Tự nhập tọa độ thủ công</option>
+                  {danhSachCoSo.map((cs) => (
+                    <option key={cs.id} value={cs.id}>
+                      {cs.tenCoSo} ({cs.banKinhMacDinh} m)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[13px] font-medium text-slate-600">Vĩ độ (Lat)</label>

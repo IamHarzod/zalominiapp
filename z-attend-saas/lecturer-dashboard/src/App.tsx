@@ -1,35 +1,78 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import apiClient from './services/api';
-import { MOCK_LECTURER } from './data/mockData';
-import { LiveCheckinPage } from './pages/LiveCheckinPage';
+import {
+  MOCK_CLASSROOMS,
+  MOCK_LEAVE_REQUESTS,
+  MOCK_LECTURER,
+} from './data/mockData';
+import { LuoiChucNang, type MaModule } from './components/LuoiChucNang';
+import { ThanhBenTrai } from './components/ThanhBenTrai';
+import { ThanhDauTrang } from './components/ThanhDauTrang';
+import { ChanTrang } from './components/ChanTrang';
+import { ThanhDieuHuongDuoi } from './components/ThanhDieuHuongDuoi';
 
-const ClassroomsPage = lazy(() =>
-  import('./pages/ClassroomsPage').then((m) => ({ default: m.ClassroomsPage })),
+const TrangDiemDanh = lazy(() =>
+  import('./pages/TrangDiemDanh').then((m) => ({ default: m.TrangDiemDanh })),
 );
-const LeaveReviewPage = lazy(() =>
-  import('./pages/LeaveReviewPage').then((m) => ({ default: m.LeaveReviewPage })),
+const TrangLopHoc = lazy(() =>
+  import('./pages/TrangLopHoc').then((m) => ({ default: m.TrangLopHoc })),
 );
-const ProfilePage = lazy(() =>
-  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+const TrangHocVien = lazy(() =>
+  import('./pages/TrangHocVien').then((m) => ({ default: m.TrangHocVien })),
 );
-
-type TabKey = 'live' | 'classes' | 'ai' | 'profile';
-
-const NAV_ITEMS: Array<{ key: Exclude<TabKey, 'profile'>; label: string }> = [
-  { key: 'live', label: 'Màn chiếu QR' },
-  { key: 'classes', label: 'Lớp học & Dự báo AI' },
-  { key: 'ai', label: 'Duyệt đơn nghỉ' },
-];
+const TrangCoSoDayHoc = lazy(() =>
+  import('./pages/TrangCoSoDayHoc').then((m) => ({ default: m.TrangCoSoDayHoc })),
+);
+const TrangLichDay = lazy(() =>
+  import('./pages/TrangLichDay').then((m) => ({ default: m.TrangLichDay })),
+);
+const TrangHocBu = lazy(() =>
+  import('./pages/TrangHocBu').then((m) => ({ default: m.TrangHocBu })),
+);
+const TrangTruongKhoa = lazy(() =>
+  import('./pages/TrangTruongKhoa').then((m) => ({ default: m.TrangTruongKhoa })),
+);
+const TrangDuyetDon = lazy(() =>
+  import('./pages/TrangDuyetDon').then((m) => ({ default: m.TrangDuyetDon })),
+);
+const TrangCaNhan = lazy(() =>
+  import('./pages/TrangCaNhan').then((m) => ({ default: m.TrangCaNhan })),
+);
 
 const TAB_FALLBACK = (
   <div className="py-12 text-center text-sm text-slate-500">Đang tải…</div>
 );
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<TabKey>('live');
+  const [moduleHienTai, setModuleHienTai] = useState<MaModule>('trang-chu');
+  const [sidebarThuGon, setSidebarThuGon] = useState(false);
+  const [moDrawerMobile, setMoDrawerMobile] = useState(false);
   const [lecturer, setLecturer] = useState<any>(null);
   const [isMockMode, setIsMockMode] = useState(false);
   const [loggedOut, setLoggedOut] = useState(false);
+
+  // Dữ liệu dùng chung cho ô Tìm kiếm nhanh & chuông Thông báo trên Header
+  const [danhSachLopHeader, setDanhSachLopHeader] = useState<any[]>([]);
+  const [donChoDuyetHeader, setDonChoDuyetHeader] = useState<any[]>([]);
+
+  const taiDuLieuHeader = useCallback((mock: boolean) => {
+    if (mock) {
+      setDanhSachLopHeader(MOCK_CLASSROOMS);
+      setDonChoDuyetHeader(
+        MOCK_LEAVE_REQUESTS.filter((d: any) => d.status === 'PENDING'),
+      );
+      return;
+    }
+    Promise.all([
+      apiClient.get('/classrooms').catch(() => ({ data: { data: [] } })),
+      apiClient.get('/leave-requests').catch(() => ({ data: { data: [] } })),
+    ]).then(([resLop, resDon]) => {
+      setDanhSachLopHeader(resLop.data.data || []);
+      setDonChoDuyetHeader(
+        (resDon.data.data || []).filter((d: any) => d.status === 'PENDING'),
+      );
+    });
+  }, []);
 
   const loginLecturer = useCallback(() => {
     setLoggedOut(false);
@@ -39,12 +82,14 @@ export function App() {
         localStorage.setItem('lecturer_token', res.data.data.accessToken);
         setLecturer(res.data.data.user);
         setIsMockMode(false);
+        taiDuLieuHeader(false);
       })
       .catch(() => {
         setLecturer(MOCK_LECTURER);
         setIsMockMode(true);
+        taiDuLieuHeader(true);
       });
-  }, []);
+  }, [taiDuLieuHeader]);
 
   useEffect(() => {
     loginLecturer();
@@ -53,13 +98,14 @@ export function App() {
   const handleLogout = useCallback(() => {
     localStorage.removeItem('lecturer_token');
     setLecturer(null);
-    setActiveTab('live');
+    setModuleHienTai('trang-chu');
+    setMoDrawerMobile(false);
     setLoggedOut(true);
   }, []);
 
   if (loggedOut) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] px-4">
+      <div className="flex min-h-screen items-center justify-center bg-[#f6f7f9] px-4">
         <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0068ff] text-xl font-extrabold text-white">
             Z
@@ -89,85 +135,109 @@ export function App() {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900">
-      {/* Compact Single-Line Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-6">
-            <span className="text-xl font-extrabold tracking-[-0.03em] text-[#0068ff]">
-              Z-Attend
-            </span>
+    <div className="min-h-screen bg-[#f6f7f9] text-slate-900">
+      {/* Sidebar trái cố định trên Desktop + Drawer trên Mobile */}
+      <ThanhBenTrai
+        moduleHienTai={moduleHienTai}
+        thuGon={sidebarThuGon}
+        moTrenMobile={moDrawerMobile}
+        tenTruong={lecturer?.schoolName}
+        onChonModule={setModuleHienTai}
+        onToggleThuGon={() => setSidebarThuGon((prev) => !prev)}
+        onDongMobile={() => setMoDrawerMobile(false)}
+        onDangXuat={handleLogout}
+      />
 
-            <nav aria-label="Điều hướng chính" className="flex items-center gap-1">
-              {NAV_ITEMS.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setActiveTab(item.key)}
-                  aria-current={activeTab === item.key ? 'page' : undefined}
-                  className={`rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] ${
-                    activeTab === item.key
-                      ? 'bg-[#0068ff]/10 font-semibold text-[#0068ff]'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </nav>
-          </div>
+      {/* Bố cục 3 phần chuẩn Web: Header -> Body -> Footer */}
+      <div
+        className={`flex min-h-screen flex-col transition-[padding] duration-200 ${
+          sidebarThuGon ? 'md:pl-[72px]' : 'md:pl-64'
+        }`}
+      >
+        {/* 1. HEADER */}
+        <ThanhDauTrang
+          moduleHienTai={moduleHienTai}
+          lecturer={lecturer}
+          lecturerName={lecturerName}
+          lecturerInitial={lecturerInitial}
+          isMockMode={isMockMode}
+          danhSachLop={danhSachLopHeader}
+          donChoDuyet={donChoDuyetHeader}
+          onMoMenuMobile={() => setMoDrawerMobile(true)}
+          onChonModule={setModuleHienTai}
+        />
 
-          <div className="flex items-center gap-3 text-[13px] text-slate-600">
-            {isMockMode && (
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
-                Mock Preview
-              </span>
+        {/* 2. BODY */}
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 md:py-7 lg:px-8">
+          <Suspense fallback={TAB_FALLBACK}>
+            {moduleHienTai === 'trang-chu' && (
+              <LuoiChucNang
+                isMockMode={isMockMode}
+                tenGiangVien={lecturerName}
+                tenTruong={lecturer?.schoolName}
+                onChonModule={setModuleHienTai}
+              />
             )}
-            <button
-              type="button"
-              onClick={() => setActiveTab('profile')}
-              title="Chỉnh sửa thông tin cá nhân"
-              className={`flex items-center gap-2.5 rounded-full border py-1 pr-3 pl-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] ${
-                activeTab === 'profile'
-                  ? 'border-[#0068ff] bg-[#0068ff]/5'
-                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#0068ff] text-xs font-bold text-white">
-                {lecturer?.avatarUrl ? (
-                  <img
-                    src={lecturer.avatarUrl}
-                    alt={lecturerName}
-                    width={32}
-                    height={32}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  lecturerInitial
-                )}
-              </span>
-              <span className="font-semibold text-slate-900">{lecturerName}</span>
-            </button>
-          </div>
-        </div>
-      </header>
+            {moduleHienTai === 'diem-danh' && <TrangDiemDanh isMockMode={isMockMode} />}
+            {moduleHienTai === 'lop-hoc' && <TrangLopHoc isMockMode={isMockMode} />}
+            {moduleHienTai === 'hoc-vien' && (
+              <TrangHocVien
+                isMockMode={isMockMode}
+                onQuayLai={() => setModuleHienTai('trang-chu')}
+              />
+            )}
+            {moduleHienTai === 'co-so' && (
+              <TrangCoSoDayHoc
+                isMockMode={isMockMode}
+                onQuayLai={() => setModuleHienTai('trang-chu')}
+              />
+            )}
+            {moduleHienTai === 'lich-day' && (
+              <TrangLichDay
+                isMockMode={isMockMode}
+                onMoDiemDanh={() => setModuleHienTai('diem-danh')}
+              />
+            )}
+            {moduleHienTai === 'hoc-bu' && (
+              <TrangHocBu
+                isMockMode={isMockMode}
+                onMoDiemDanh={() => setModuleHienTai('diem-danh')}
+              />
+            )}
+            {moduleHienTai === 'truong-khoa' && (
+              <TrangTruongKhoa
+                isMockMode={isMockMode}
+                lecturer={lecturer || MOCK_LECTURER}
+                onQuayLai={() => setModuleHienTai('trang-chu')}
+                onMoHoSo={() => setModuleHienTai('ca-nhan')}
+              />
+            )}
+            {moduleHienTai === 'don-phep' && <TrangDuyetDon isMockMode={isMockMode} />}
+            {moduleHienTai === 'ca-nhan' && (
+              <TrangCaNhan
+                lecturer={lecturer || MOCK_LECTURER}
+                isMockMode={isMockMode}
+                onUpdated={(updated) => setLecturer(updated)}
+                onBack={() => setModuleHienTai('trang-chu')}
+                onLogout={handleLogout}
+              />
+            )}
+          </Suspense>
+        </main>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        <Suspense fallback={TAB_FALLBACK}>
-          {activeTab === 'live' && <LiveCheckinPage isMockMode={isMockMode} />}
-          {activeTab === 'classes' && <ClassroomsPage isMockMode={isMockMode} />}
-          {activeTab === 'ai' && <LeaveReviewPage isMockMode={isMockMode} />}
-          {activeTab === 'profile' && (
-            <ProfilePage
-              lecturer={lecturer || MOCK_LECTURER}
-              isMockMode={isMockMode}
-              onUpdated={(updated) => setLecturer(updated)}
-              onBack={() => setActiveTab('live')}
-              onLogout={handleLogout}
-            />
-          )}
-        </Suspense>
-      </main>
+        {/* 3. FOOTER */}
+        <ChanTrang
+          tenTruong={lecturer?.schoolName}
+          isMockMode={isMockMode}
+          onChonModule={setModuleHienTai}
+        />
+      </div>
+
+      {/* Bottom Navigation giữ riêng cho Mobile */}
+      <ThanhDieuHuongDuoi
+        moduleHienTai={moduleHienTai}
+        onChonModule={setModuleHienTai}
+      />
     </div>
   );
 }
