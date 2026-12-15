@@ -209,6 +209,11 @@ button,
   color: var(--accent-zalo) !important;
 }
 
+/* Guard against ZaUI sheets overflowing into iOS Dynamic Island / status bar */
+.zaui-sheet-content {
+  max-height: 70dvh !important;
+}
+
 .zaui-btn-primary {
   background-color: var(--accent-zalo) !important;
 }

@@ -8,7 +8,6 @@ import {
   Input,
   Modal,
   Page,
-  Select,
   Text,
   useSnackbar,
 } from 'zmp-ui';
@@ -20,8 +19,7 @@ import {
   userAtom,
 } from '@/state/auth.state';
 import apiService from '@/services/api.service';
-
-const { Option } = Select;
+import { SearchableSelectSheet } from '@/components/searchable-select-sheet';
 
 export default function ProfilePage() {
   const [user, setUser] = useAtom(userAtom);
@@ -74,7 +72,7 @@ export default function ProfilePage() {
           setKhoaMoiId(list[0].danhSachKhoa?.[0]?.id || '');
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const danhSachKhoaMoi =
@@ -356,61 +354,71 @@ export default function ProfilePage() {
           </Button>
         </Box>
 
-        {/* Hồ sơ học tập — Song bằng / Văn bằng 2 */}
+        {/* Danh sách chương trình đào tạo (Văn bằng chính + Song bằng / Văn bằng 2) */}
         <Box className="border-y border-slate-200 bg-white">
           <Box className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5">
             <Text.Title
               size="small"
               className="font-semibold tracking-[-0.01em] text-slate-900"
             >
-              Hồ sơ học tập (Song bằng / VB2)
+              Chương trình đào tạo
             </Text.Title>
             <button
               type="button"
               onClick={() => setHienModalThemHoSo(true)}
               className="rounded-lg bg-[#0068ff]/10 px-2.5 py-1 text-xs font-semibold text-[#0068ff]"
             >
-              + Thêm hồ sơ
+              + Thêm Song bằng / VB2
             </button>
           </Box>
 
           <Box className="divide-y divide-slate-100 px-4">
             {danhSachHoSo.length === 0 ? (
               <Box className="py-3 text-[13px] text-slate-500">
-                Đang dùng hồ sơ mặc định: {user.studentCode} — {user.schoolName}
+                Văn bằng chính: {user.studentCode} — {user.schoolName}
               </Box>
             ) : (
-              danhSachHoSo.map((hs) => (
-                <Box
-                  key={hs.id}
-                  className="flex items-center justify-between gap-3 py-3"
-                >
-                  <Box className="min-w-0 flex-1">
-                    <Text className="truncate text-sm font-semibold text-slate-900">
-                      {hs.truongHoc?.tenTruong || 'Trường học'}
-                    </Text>
-                    <Text className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                      MSSV: <strong className="text-slate-800">{hs.maSinhVien}</strong>
-                      {hs.khoaBoMon?.tenKhoa ? ` • ${hs.khoaBoMon.tenKhoa}` : ''}
-                    </Text>
+                danhSachHoSo.map((hs, idx) => (
+                  <Box
+                    key={hs.id}
+                    className="flex items-center justify-between gap-3 py-3"
+                  >
+                    <Box className="min-w-0 flex-1">
+                        <Box className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${idx === 0
+                                ? 'bg-blue-50 text-[#0068ff]'
+                                : 'bg-violet-50 text-violet-700'
+                              }`}
+                          >
+                            {idx === 0 ? 'Văn bằng chính' : 'Song bằng / VB2'}
+                          </span>
+                        </Box>
+                        <Text className="mt-1 truncate text-sm font-semibold text-slate-900">
+                          {hs.truongHoc?.tenTruong || 'Trường học'}
+                        </Text>
+                        <Text className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                          MSSV: <strong className="text-slate-800">{hs.maSinhVien}</strong>
+                          {hs.khoaBoMon?.tenKhoa ? ` • ${hs.khoaBoMon.tenKhoa}` : ''}
+                        </Text>
+                    </Box>
+                    {hs.laMacDinh ? (
+                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                        Đang dùng
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={dangXuLyHoSo}
+                        onClick={() => handleChuyenHoSo(hs.id)}
+                        className="rounded-lg border border-[#0068ff] px-2.5 py-1 text-xs font-semibold text-[#0068ff] disabled:opacity-40"
+                      >
+                        Chuyển sang
+                      </button>
+                    )}
                   </Box>
-                  {hs.laMacDinh ? (
-                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                      Đang dùng
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={dangXuLyHoSo}
-                      onClick={() => handleChuyenHoSo(hs.id)}
-                      className="rounded-lg border border-[#0068ff] px-2.5 py-1 text-xs font-semibold text-[#0068ff] disabled:opacity-40"
-                    >
-                      Chuyển sang
-                    </button>
-                  )}
-                </Box>
-              ))
-            )}
+                ))
+              )}
           </Box>
         </Box>
 
@@ -479,31 +487,34 @@ export default function ProfilePage() {
       >
         <Box className="space-y-3 pt-2">
           {danhSachTruong.length > 0 && (
-            <Select
+            <SearchableSelectSheet
               label="Trường học"
+              placeholder="Chọn trường đại học…"
               value={truongMoiId}
-              onChange={(val) => {
-                const id = String(val);
+              options={danhSachTruong.map((t) => ({
+                value: t.id,
+                label: t.tenTruong,
+                subLabel: t.maTruong,
+              }))}
+              onChange={(id) => {
                 setTruongMoiId(id);
                 const truong = danhSachTruong.find((t) => t.id === id);
                 setKhoaMoiId(truong?.danhSachKhoa?.[0]?.id || '');
               }}
-            >
-              {danhSachTruong.map((t) => (
-                <Option key={t.id} value={t.id} title={t.tenTruong} />
-              ))}
-            </Select>
+            />
           )}
           {danhSachKhoaMoi.length > 0 && (
-            <Select
-              label="Khoa / Bộ môn"
+            <SearchableSelectSheet
+              label="Khoa / Ngành học"
+              placeholder="Chọn khoa / ngành…"
               value={khoaMoiId}
-              onChange={(val) => setKhoaMoiId(String(val))}
-            >
-              {danhSachKhoaMoi.map((k: any) => (
-                <Option key={k.id} value={k.id} title={k.tenKhoa} />
-              ))}
-            </Select>
+              options={danhSachKhoaMoi.map((k: any) => ({
+                value: k.id,
+                label: k.tenKhoa,
+                subLabel: k.maKhoa,
+              }))}
+              onChange={(val) => setKhoaMoiId(val)}
+            />
           )}
           <Input
             label="Mã số sinh viên (MSSV)"

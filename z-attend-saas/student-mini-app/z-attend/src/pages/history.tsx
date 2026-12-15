@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Box, Header, Icon, Page, Select, Text } from 'zmp-ui';
+import { Box, Header, Icon, Page, Text } from 'zmp-ui';
 import { useAtom } from 'jotai';
 import { myClassesAtom } from '@/state/auth.state';
 import apiService from '@/services/api.service';
+import { SearchableSelectSheet } from '@/components/searchable-select-sheet';
 
-const { Option } = Select;
 const dateFormatter = new Intl.DateTimeFormat('vi-VN');
 
 export default function HistoryPage() {
@@ -177,16 +177,20 @@ export default function HistoryPage() {
 
         {/* Bộ lọc môn học */}
         <Box className="border-y border-slate-200 bg-white px-4 py-3">
-          <Select
+            <SearchableSelectSheet
             label="Lọc theo môn học"
+            placeholder="Chọn môn học…"
             value={selectedClass}
-            onChange={(val) => setSelectedClass(String(val))}
-          >
-            <Option value="ALL" title="Tất cả môn học" />
-            {classes.map((c) => (
-              <Option key={c.id} value={c.id} title={`${c.code} - ${c.name}`} />
-            ))}
-          </Select>
+          options={[
+            { value: 'ALL', label: 'Tất cả môn học' },
+            ...classes.map((c) => ({
+              value: c.id,
+              label: c.name,
+              subLabel: c.code,
+            })),
+          ]}
+          onChange={(val) => setSelectedClass(val)}
+          />
         </Box>
 
         {/* Danh sách các buổi điểm danh */}
@@ -217,15 +221,14 @@ export default function HistoryPage() {
                     <Box className="flex min-w-0 flex-1 items-start gap-2.5">
                       <span
                         aria-hidden="true"
-                        className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${
-                          item.status === 'PRESENT'
-                            ? 'bg-emerald-600'
-                            : item.status === 'LATE'
+                        className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${item.status === 'PRESENT'
+                          ? 'bg-emerald-600'
+                          : item.status === 'LATE'
                             ? 'bg-amber-500'
                             : item.status === 'EXCUSED'
-                            ? 'bg-slate-400'
-                            : 'bg-rose-600'
-                        }`}
+                              ? 'bg-slate-400'
+                              : 'bg-rose-600'
+                          }`}
                       />
                       <Box className="min-w-0 flex-1">
                         <Text className="break-words text-sm font-semibold text-slate-900">
@@ -251,15 +254,14 @@ export default function HistoryPage() {
                       </Box>
                     </Box>
                     <span
-                      className={`flex-shrink-0 rounded-md px-2.5 py-0.5 text-[13px] font-semibold ${
-                        item.status === 'PRESENT'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : item.status === 'LATE'
+                      className={`flex-shrink-0 rounded-md px-2.5 py-0.5 text-[13px] font-semibold ${item.status === 'PRESENT'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : item.status === 'LATE'
                           ? 'bg-amber-50 text-amber-700'
                           : item.status === 'EXCUSED'
-                          ? 'bg-slate-100 text-slate-700'
-                          : 'bg-rose-50 text-rose-700'
-                      }`}
+                            ? 'bg-slate-100 text-slate-700'
+                            : 'bg-rose-50 text-rose-700'
+                        }`}
                     >
                       {getStatusLabel(item.status)}
                     </span>

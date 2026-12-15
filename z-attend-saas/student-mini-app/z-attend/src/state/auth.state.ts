@@ -24,6 +24,8 @@ export interface EnrolledClassItem {
   lecturerName: string;
   totalSessions: number;
   enrolledAt?: string;
+  aiRiskLevel?: string;
+  aiRiskScore?: number;
 }
 
 export const accessTokenAtom = atom<string | null>(

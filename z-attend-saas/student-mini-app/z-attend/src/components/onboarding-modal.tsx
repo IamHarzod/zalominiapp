@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Button, Input, Modal, Select, Text, useSnackbar } from 'zmp-ui';
+import { Box, Button, Input, Modal, Text, useSnackbar } from 'zmp-ui';
 import { useAtom } from 'jotai';
 import {
   accessTokenAtom,
@@ -11,8 +11,7 @@ import {
   getZaloAccessTokenSafe,
   getZaloPhoneTokenSafe,
 } from '@/services/zalo.service';
-
-const { Option } = Select;
+import { SearchableSelectSheet } from './searchable-select-sheet';
 
 interface OnboardingModalProps {
   visible: boolean;
@@ -144,11 +143,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       <Box className="space-y-3 pt-2">
         <Box>
           {danhSachTruong.length > 0 ? (
-            <Select
+            <SearchableSelectSheet
               label="Trường đang theo học"
+              placeholder="Chọn trường đại học…"
               value={truongHocId}
-              onChange={(val) => {
-                const id = String(val);
+              options={danhSachTruong.map((t) => ({
+                value: t.id,
+                label: t.tenTruong,
+                subLabel: t.maTruong,
+              }))}
+              onChange={(id) => {
                 setTruongHocId(id);
                 const truong = danhSachTruong.find((t) => t.id === id);
                 if (truong) {
@@ -156,40 +160,40 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   setKhoaBoMonId(truong.danhSachKhoa?.[0]?.id || '');
                 }
               }}
-            >
-              {danhSachTruong.map((t) => (
-                <Option key={t.id} value={t.id} title={t.tenTruong} />
-              ))}
-            </Select>
+            />
           ) : (
-            <Select
+            <SearchableSelectSheet
               label="Trường đang theo học"
+              placeholder="Chọn trường đại học…"
               value={schoolName}
-              onChange={(val) => setSchoolName(String(val))}
-            >
-              <Option
-                value="Trường Đại học Công nghệ Thông tin (UIT)"
-                title="ĐH Công nghệ Thông tin (UIT)"
-              />
-              <Option
-                value="Trường Đại học Bách Khoa (HCMUT)"
-                title="ĐH Bách Khoa (HCMUT)"
-              />
-            </Select>
+              options={[
+                {
+                  value: 'Trường Đại học Công nghệ Thông tin (UIT)',
+                  label: 'ĐH Công nghệ Thông tin (UIT)',
+                },
+                {
+                  value: 'Trường Đại học Bách Khoa (HCMUT)',
+                  label: 'ĐH Bách Khoa (HCMUT)',
+                },
+              ]}
+              onChange={(val) => setSchoolName(val)}
+            />
           )}
         </Box>
 
         {danhSachKhoa.length > 0 && (
           <Box>
-            <Select
-              label="Khoa / Bộ môn"
+            <SearchableSelectSheet
+              label="Khoa / Ngành học"
+              placeholder="Chọn khoa / ngành…"
               value={khoaBoMonId}
-              onChange={(val) => setKhoaBoMonId(String(val))}
-            >
-              {danhSachKhoa.map((k: any) => (
-                <Option key={k.id} value={k.id} title={k.tenKhoa} />
-              ))}
-            </Select>
+              options={danhSachKhoa.map((k: any) => ({
+                value: k.id,
+                label: k.tenKhoa,
+                subLabel: k.maKhoa,
+              }))}
+              onChange={(val) => setKhoaBoMonId(val)}
+            />
           </Box>
         )}
 

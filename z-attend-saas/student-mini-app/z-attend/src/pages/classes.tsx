@@ -19,29 +19,73 @@ interface ClassItem {
   name: string;
   roomCode: string;
   lecturerName: string;
+  tenKhoa?: string | null;
+  laMonChung?: boolean;
   totalSessions: number;
-  isEnrolled: boolean;
+  isEnrolled?: boolean;
+}
+
+interface HoSoItem {
+  id: string;
+  maSinhVien: string;
+  laMacDinh: boolean;
+  truongHoc?: { maTruong: string; tenTruong: string } | null;
+  khoaBoMon?: { maKhoa: string; tenKhoa: string } | null;
 }
 
 export default function ClassesPage() {
-  const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [danhSachHoSo, setDanhSachHoSo] = useState<HoSoItem[]>([]);
+  const [hoSoDangChonId, setHoSoDangChonId] = useState<string>('');
+  const [enrolledRaw, setEnrolledRaw] = useState<ClassItem[]>([]);
+  const [availableRaw, setAvailableRaw] = useState<ClassItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [enrollingId, setEnrollingId] = useState<string | null>(null);
   const [keyword, setKeyword] = useState('');
   const setMyClasses = useSetAtom(myClassesAtom);
   const { openSnackbar } = useSnackbar();
 
-  const fetchClasses = async () => {
+  // Tải danh sách hồ sơ học tập (Văn bằng chính + Song bằng / Văn bằng 2)
+  useEffect(() => {
+    apiService
+      .get('/ho-so-sinh-vien')
+      .then((res) => {
+        const list: HoSoItem[] = res.data.data || [];
+        // Đưa hồ sơ mặc định (Văn bằng chính) lên Tab 1
+        const sorted = [...list].sort(
+          (a, b) => Number(b.laMacDinh) - Number(a.laMacDinh),
+        );
+        setDanhSachHoSo(sorted);
+        if (sorted.length > 0) {
+          setHoSoDangChonId(sorted[0].id);
+        } else {
+          taiDanhSachLop('');
+        }
+      })
+      .catch(() => {
+        taiDanhSachLop('');
+      });
+  }, []);
+
+  const taiDanhSachLop = async (hoSoId: string) => {
     setLoading(true);
     try {
-      const res = await apiService.get('/attendance/available-classes');
-      const list: ClassItem[] = res.data.data || [];
-      setClasses(list);
-      setMyClasses(
-        list
-          .filter((c) => c.isEnrolled)
-          .map(({ isEnrolled: _ignored, ...rest }) => rest),
-      );
+      const params = hoSoId ? { hoSoId } : undefined;
+      const [resMy, resAvail] = await Promise.all([
+        apiService.get('/attendance/my-classes', { params }),
+        apiService.get('/attendance/available-classes', { params }),
+      ]);
+      const myList: ClassItem[] = resMy.data.data || [];
+      const availList: ClassItem[] = resAvail.data.data || [];
+      const myIds = new Set(myList.map((c) => c.id));
+
+      setEnrolledRaw(myList);
+      setAvailableRaw(availList.filter((c) => !myIds.has(c.id) && !c.isEnrolled));
+
+      // Đồng bộ danh sách lớp đã đăng ký (tất cả văn bằng) cho tab Xin nghỉ & Trang chủ
+      apiService
+        .get('/attendance/my-classes')
+        .then((r) => setMyClasses(r.data.data || []))
+        .catch(() => {});
     } catch {
       openSnackbar({
         text: 'Không thể tải danh sách lớp học phần.',
@@ -53,26 +97,24 @@ export default function ClassesPage() {
   };
 
   useEffect(() => {
-    fetchClasses();
-  }, []);
+    if (hoSoDangChonId) {
+      taiDanhSachLop(hoSoDangChonId);
+    }
+  }, [hoSoDangChonId]);
+
+  const hoSoDangChon = useMemo(
+    () => danhSachHoSo.find((h) => h.id === hoSoDangChonId) || null,
+    [danhSachHoSo, hoSoDangChonId],
+  );
 
   const handleEnroll = async (cls: ClassItem) => {
     setEnrollingId(cls.id);
     try {
       const res = await apiService.post('/attendance/enroll', {
         classId: cls.id,
+        hoSoId: hoSoDangChonId || undefined,
       });
-      setClasses((prev) => {
-        const updated = prev.map((c) =>
-          c.id === cls.id ? { ...c, isEnrolled: true } : c,
-        );
-        setMyClasses(
-          updated
-            .filter((c) => c.isEnrolled)
-            .map(({ isEnrolled: _ignored, ...rest }) => rest),
-        );
-        return updated;
-      });
+      await taiDanhSachLop(hoSoDangChonId);
       openSnackbar({
         text: res.data.data?.message || `Đã đăng ký lớp ${cls.name}`,
         type: 'success',
@@ -91,27 +133,17 @@ export default function ClassesPage() {
 
   const { enrolledClasses, availableClasses } = useMemo(() => {
     const q = deferredKeyword.trim().toLowerCase();
-    const enrolled: ClassItem[] = [];
-    const available: ClassItem[] = [];
+    const match = (c: ClassItem) =>
+      !q ||
+      c.code.toLowerCase().includes(q) ||
+      c.name.toLowerCase().includes(q) ||
+      c.lecturerName.toLowerCase().includes(q);
 
-    for (const c of classes) {
-      if (
-        q &&
-        !c.code.toLowerCase().includes(q) &&
-        !c.name.toLowerCase().includes(q) &&
-        !c.lecturerName.toLowerCase().includes(q)
-      ) {
-        continue;
-      }
-      if (c.isEnrolled) {
-        enrolled.push(c);
-      } else {
-        available.push(c);
-      }
-    }
-
-    return { enrolledClasses: enrolled, availableClasses: available };
-  }, [classes, deferredKeyword]);
+    return {
+      enrolledClasses: enrolledRaw.filter(match),
+      availableClasses: availableRaw.filter(match),
+    };
+  }, [enrolledRaw, availableRaw, deferredKeyword]);
 
   return (
     <Page className="bg-[#f8fafc] pb-24">
@@ -122,11 +154,49 @@ export default function ClassesPage() {
       />
 
       <Box
-        className="space-y-5"
+        className="space-y-4"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 52px)' }}
       >
-        {/* Thanh tìm kiếm full-bleed gắn liền header */}
+        {/* Thanh Tab tách biệt Văn bằng chính và Song bằng / Văn bằng 2 (chỉ hiện khi có >= 2 hồ sơ) */}
+        {danhSachHoSo.length > 1 && (
+          <Box className="border-b border-slate-200 bg-white px-4 pt-2.5 pb-2">
+            <Box className="flex gap-2 overflow-x-auto pb-0.5">
+              {danhSachHoSo.map((hs, idx) => {
+                const dangChon = hs.id === hoSoDangChonId;
+                const nhanTab =
+                  idx === 0
+                    ? `Văn bằng chính · ${hs.khoaBoMon?.maKhoa || hs.truongHoc?.maTruong || hs.maSinhVien}`
+                    : `VB2 · ${hs.khoaBoMon?.maKhoa || hs.truongHoc?.maTruong || hs.maSinhVien}`;
+                return (
+                  <button
+                    key={hs.id}
+                    type="button"
+                    onClick={() => setHoSoDangChonId(hs.id)}
+                    className={`flex-shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      dangChon
+                        ? 'bg-[#0068ff] text-white'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {nhanTab}
+                  </button>
+                );
+              })}
+            </Box>
+          </Box>
+        )}
+
+        {/* Thanh tìm kiếm + thông tin Trường/Khoa của hồ sơ đang xem */}
         <Box className="border-b border-slate-200 bg-white px-4 py-3">
+          {hoSoDangChon && (
+            <Text className="mb-2 text-xs text-slate-500">
+              {hoSoDangChon.truongHoc?.tenTruong}
+              {hoSoDangChon.khoaBoMon?.tenKhoa
+                ? ` · ${hoSoDangChon.khoaBoMon.tenKhoa}`
+                : ''}{' '}
+              ({hoSoDangChon.maSinhVien})
+            </Text>
+          )}
           <Input.Search
             name="classSearch"
             aria-label="Tìm kiếm lớp học phần"
@@ -150,7 +220,7 @@ export default function ClassesPage() {
           </Box>
         ) : (
           <>
-            {/* Khu vực 1: Lớp đã đăng ký */}
+            {/* Khu vực 1: Lớp đã đăng ký của Văn bằng đang chọn */}
             <Box>
               <Box className="mb-2 px-4">
                 <Text.Title
@@ -164,8 +234,8 @@ export default function ClassesPage() {
               {enrolledClasses.length === 0 ? (
                 <Box className="border-y border-slate-200 bg-white px-4 py-6 text-center">
                   <Text className="text-sm leading-relaxed text-slate-500">
-                    Bạn chưa đăng ký lớp học phần nào. Chọn lớp bên dưới để điểm
-                    danh và gửi đơn xin nghỉ phép.
+                    Bạn chưa đăng ký lớp học phần nào thuộc chương trình này.
+                    Chọn lớp bên dưới để điểm danh và gửi đơn xin nghỉ phép.
                   </Text>
                 </Box>
               ) : (
@@ -203,7 +273,7 @@ export default function ClassesPage() {
               )}
             </Box>
 
-            {/* Khu vực 2: Lớp mở đăng ký */}
+            {/* Khu vực 2: Lớp mở đăng ký đúng Khoa/Ngành của Văn bằng đang chọn */}
             <Box>
               <Box className="mb-2 px-4">
                 <Text.Title
@@ -217,9 +287,9 @@ export default function ClassesPage() {
               {availableClasses.length === 0 ? (
                 <Box className="border-y border-slate-200 bg-white px-4 py-6 text-center">
                   <Text className="text-sm text-slate-500">
-                    {classes.length === 0
-                      ? 'Hiện chưa có lớp học phần nào được mở.'
-                      : 'Bạn đã đăng ký tất cả các lớp học phần hiện có.'}
+                    {enrolledRaw.length === 0
+                      ? 'Hiện chưa có lớp học phần nào mở cho Khoa / Ngành này.'
+                      : 'Bạn đã đăng ký tất cả các lớp đang mở của Khoa / Ngành này.'}
                   </Text>
                 </Box>
               ) : (
@@ -230,12 +300,19 @@ export default function ClassesPage() {
                       className="flex items-center justify-between gap-3 px-4 py-3.5"
                     >
                       <Box className="min-w-0 flex-1">
-                        <Text
-                          translate="no"
-                          className="text-[13px] font-semibold text-slate-500"
-                        >
-                          {cls.code}
-                        </Text>
+                        <Box className="flex items-center gap-1.5">
+                          <Text
+                            translate="no"
+                            className="text-[13px] font-semibold text-slate-500"
+                          >
+                            {cls.code}
+                          </Text>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                            {cls.laMonChung
+                              ? 'Môn chung'
+                              : cls.tenKhoa || 'Chuyên ngành'}
+                          </span>
+                        </Box>
                         <Text className="mt-0.5 truncate text-sm font-semibold text-slate-900">
                           {cls.name}
                         </Text>

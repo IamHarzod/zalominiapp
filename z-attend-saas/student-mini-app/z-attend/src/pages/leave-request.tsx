@@ -7,15 +7,13 @@ import {
   Icon,
   Input,
   Page,
-  Select,
   Text,
   useSnackbar,
 } from 'zmp-ui';
 import { useAtom } from 'jotai';
 import { myClassesAtom } from '@/state/auth.state';
 import apiService from '@/services/api.service';
-
-const { Option } = Select;
+import { SearchableSelectSheet } from '@/components/searchable-select-sheet';
 
 export default function LeaveRequestPage() {
   const [classes, setClasses] = useAtom(myClassesAtom);
@@ -181,7 +179,10 @@ export default function LeaveRequestPage() {
       />
 
       <Box
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 52px)' }}
+        style={{
+          paddingTop:
+            'calc(var(--zaui-safe-area-inset-top, env(safe-area-inset-top, 0px)) + 56px)',
+        }}
       >
         {/* Thanh chuyển chế độ Tạo đơn / Đơn đã gửi với pill trượt mượt */}
         <Box className="border-b border-slate-200 bg-white px-4 py-3">
@@ -228,206 +229,204 @@ export default function LeaveRequestPage() {
         </Box>
 
         {activeSegment === 'create' ? (
-            <Box
-              key="segment-create"
-              role="tabpanel"
-              className="zattend-tab-enter mt-4 space-y-4 border-y border-slate-200 bg-white p-4"
-            >
-              <Box>
-                <Select
-                  label="Môn học xin nghỉ"
-                  value={classId}
-                  onChange={(val) => {
-                    setClassId(String(val));
-                    setFormErrors((prev) => ({ ...prev, classId: undefined }));
-                  }}
-                >
-                  {classes.map((c) => (
-                    <Option
-                      key={c.id}
-                      value={c.id}
-                      title={`${c.code} - ${c.name}`}
-                    />
-                  ))}
-                </Select>
-                {formErrors.classId && (
-                  <Text role="alert" className="mt-1 text-[13px] text-rose-600">
-                    {formErrors.classId}
-                  </Text>
-                )}
-              </Box>
+          <Box
+            key="segment-create"
+            role="tabpanel"
+            className="zattend-tab-enter mt-4 space-y-4 border-y border-slate-200 bg-white p-4"
+          >
+            <Box>
+                <SearchableSelectSheet
+                label="Môn học xin nghỉ"
+                placeholder="Chọn môn học…"
+                value={classId}
+                options={classes.map((c) => ({
+                  value: c.id,
+                  label: c.name,
+                  subLabel: c.code,
+                }))}
+                onChange={(val) => {
+                  setClassId(val);
+                  setFormErrors((prev) => ({ ...prev, classId: undefined }));
+                }}
+              />
+              {formErrors.classId && (
+                <Text role="alert" className="mt-1 text-[13px] text-rose-600">
+                  {formErrors.classId}
+                </Text>
+              )}
+            </Box>
 
-              <DatePicker
-                label="Ngày xin nghỉ"
-                value={leaveDate}
-                onChange={(date) => setLeaveDate(date)}
-                mask
-                maskClosable
-                dateFormat="dd/mm/yyyy"
+            <DatePicker
+              label="Ngày xin nghỉ"
+              value={leaveDate}
+              onChange={(date) => setLeaveDate(date)}
+              mask
+              maskClosable
+              dateFormat="dd/mm/yyyy"
+            />
+
+            <Box>
+              <Input.TextArea
+                label="Lý do chi tiết"
+                name="reasonText"
+                placeholder="Ví dụ: Em bị sốt siêu vi, có giấy khám bệnh của bệnh viện…"
+                value={reasonText}
+                onChange={(e) => {
+                  setReasonText(e.target.value);
+                  if (e.target.value.trim()) {
+                    setFormErrors((prev) => ({
+                      ...prev,
+                      reasonText: undefined,
+                    }));
+                  }
+                }}
+                maxLength={300}
+                showCount
+              />
+              {formErrors.reasonText && (
+                <Text role="alert" className="mt-1 text-[13px] text-rose-600">
+                  {formErrors.reasonText}
+                </Text>
+              )}
+            </Box>
+
+            <Box>
+              <label
+                htmlFor="leave-evidence-upload"
+                className="mb-2 block text-[13px] font-medium text-slate-700"
+              >
+                Ảnh giấy khám bệnh / minh chứng
+              </label>
+
+              <input
+                id="leave-evidence-upload"
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                aria-label="Tải lên ảnh giấy khám bệnh hoặc minh chứng"
+                onChange={handleFileChange}
+                className="hidden"
               />
 
-              <Box>
-                <Input.TextArea
-                  label="Lý do chi tiết"
-                  name="reasonText"
-                  placeholder="Ví dụ: Em bị sốt siêu vi, có giấy khám bệnh của bệnh viện…"
-                  value={reasonText}
-                  onChange={(e) => {
-                    setReasonText(e.target.value);
-                    if (e.target.value.trim()) {
-                      setFormErrors((prev) => ({
-                        ...prev,
-                        reasonText: undefined,
-                      }));
-                    }
-                  }}
-                  maxLength={300}
-                  showCount
-                />
-                {formErrors.reasonText && (
-                  <Text role="alert" className="mt-1 text-[13px] text-rose-600">
-                    {formErrors.reasonText}
-                  </Text>
-                )}
-              </Box>
-
-              <Box>
-                <label
-                  htmlFor="leave-evidence-upload"
-                  className="mb-2 block text-[13px] font-medium text-slate-700"
-                >
-                  Ảnh giấy khám bệnh / minh chứng
-                </label>
-
-                <input
-                  id="leave-evidence-upload"
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  aria-label="Tải lên ảnh giấy khám bệnh hoặc minh chứng"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-
-                {evidenceImage ? (
-                  <Box className="zattend-scale-in relative overflow-hidden rounded-xl border border-slate-200">
-                    <img
-                      src={evidenceImage}
-                      alt="Ảnh minh chứng xin nghỉ phép"
-                      width={640}
-                      height={192}
-                      className="h-48 w-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setEvidenceImage(null)}
-                      aria-label="Xóa ảnh minh chứng"
-                      className="absolute top-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-slate-900/75 text-white transition-opacity hover:bg-slate-900 active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                    >
-                      <Icon icon="zi-close" size={16} aria-hidden="true" />
-                    </button>
-                  </Box>
-                ) : (
+              {evidenceImage ? (
+                <Box className="zattend-scale-in relative overflow-hidden rounded-xl border border-slate-200">
+                  <img
+                    src={evidenceImage}
+                    alt="Ảnh minh chứng xin nghỉ phép"
+                    width={640}
+                    height={192}
+                    className="h-48 w-full object-cover"
+                  />
                   <button
                     type="button"
-                    onClick={handleChooseImage}
-                    className="flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#0068ff]/50 bg-[#0068ff]/[0.04] px-4 py-7 text-center transition-colors hover:bg-[#0068ff]/[0.08] active:bg-[#0068ff]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff]"
+                    onClick={() => setEvidenceImage(null)}
+                    aria-label="Xóa ảnh minh chứng"
+                    className="absolute top-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-slate-900/75 text-white transition-opacity hover:bg-slate-900 active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                   >
-                    <Icon
-                      icon="zi-camera"
-                      size={28}
-                      aria-hidden="true"
-                      className="text-[#0068ff]"
-                    />
-                    <Text className="mt-2 text-sm font-semibold text-[#0068ff]">
-                      Chụp ảnh hoặc chọn từ thư viện
-                    </Text>
-                    <Text className="mt-0.5 text-[13px] text-slate-500">
-                      AI đối chiếu thông tin trên giấy để giảng viên duyệt nhanh
-                    </Text>
+                    <Icon icon="zi-close" size={16} aria-hidden="true" />
                   </button>
-                )}
-                {formErrors.evidenceImage && (
-                  <Text role="alert" className="mt-1.5 text-[13px] text-rose-600">
-                    {formErrors.evidenceImage}
+                </Box>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleChooseImage}
+                  className="flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#0068ff]/50 bg-[#0068ff]/[0.04] px-4 py-7 text-center transition-colors hover:bg-[#0068ff]/[0.08] active:bg-[#0068ff]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff]"
+                >
+                  <Icon
+                    icon="zi-camera"
+                    size={28}
+                    aria-hidden="true"
+                    className="text-[#0068ff]"
+                  />
+                  <Text className="mt-2 text-sm font-semibold text-[#0068ff]">
+                    Chụp ảnh hoặc chọn từ thư viện
                   </Text>
-                )}
-              </Box>
+                  <Text className="mt-0.5 text-[13px] text-slate-500">
+                    AI đối chiếu thông tin trên giấy để giảng viên duyệt nhanh
+                  </Text>
+                </button>
+              )}
+              {formErrors.evidenceImage && (
+                <Text role="alert" className="mt-1.5 text-[13px] text-rose-600">
+                  {formErrors.evidenceImage}
+                </Text>
+              )}
+            </Box>
 
-              <Button
-                fullWidth
-                size="large"
-                loading={submitting}
-                onClick={handleSubmit}
-                className="zattend-pressable h-12 rounded-xl bg-[#0068ff] text-sm font-semibold text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
-              >
-                Gửi đơn xin nghỉ
-              </Button>
-            </Box>
+            <Button
+              fullWidth
+              size="large"
+              loading={submitting}
+              onClick={handleSubmit}
+              className="zattend-pressable h-12 rounded-xl bg-[#0068ff] text-sm font-semibold text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
+            >
+              Gửi đơn xin nghỉ
+            </Button>
+          </Box>
         ) : (
-                  <Box
-                    key="segment-list"
-                    role="tabpanel"
-                    className="zattend-tab-enter mt-4"
-                  >
-                    {requests.length === 0 ? (
-                      <Box className="border-y border-slate-200 bg-white px-4 py-10 text-center">
-                        <Text className="text-sm text-slate-500">
-                          Bạn chưa gửi đơn xin nghỉ phép nào.
+          <Box
+            key="segment-list"
+            role="tabpanel"
+            className="zattend-tab-enter mt-4"
+          >
+            {requests.length === 0 ? (
+              <Box className="border-y border-slate-200 bg-white px-4 py-10 text-center">
+                <Text className="text-sm text-slate-500">
+                  Bạn chưa gửi đơn xin nghỉ phép nào.
+                </Text>
+                <Button
+                  size="small"
+                  onClick={() => setActiveSegment('create')}
+                  className="zattend-pressable mt-3 rounded-lg bg-[#0068ff] font-medium text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
+                >
+                  Tạo đơn đầu tiên
+                </Button>
+              </Box>
+            ) : (
+              <Box className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
+                {requests.map((req) => (
+                  <Box key={req.id} className="px-4 py-3.5">
+                    <Box className="flex items-start justify-between gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${req.status === 'APPROVED'
+                          ? 'bg-emerald-600'
+                          : req.status === 'REJECTED'
+                            ? 'bg-rose-600'
+                            : 'bg-amber-500'
+                          }`}
+                      />
+                      <Box className="min-w-0 flex-1">
+                        <Text className="break-words text-sm font-semibold text-slate-900">
+                          {req.classroom?.name ||
+                            req.classEntity?.name ||
+                            'Môn học'}
                         </Text>
-                        <Button
-                          size="small"
-                          onClick={() => setActiveSegment('create')}
-                          className="zattend-pressable mt-3 rounded-lg bg-[#0068ff] font-medium text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
-                        >
-                          Tạo đơn đầu tiên
-                        </Button>
+                        <Text className="tabular-nums mt-0.5 text-[13px] text-slate-500">
+                          Ngày nghỉ: {req.targetDate || req.leaveDate}
+                        </Text>
+                        <Text className="mt-1.5 break-words text-[13px] leading-relaxed text-slate-600">
+                          {req.reason || req.reasonText}
+                        </Text>
                       </Box>
-                    ) : (
-                      <Box className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
-                        {requests.map((req) => (
-                          <Box key={req.id} className="px-4 py-3.5">
-                            <Box className="flex items-start justify-between gap-2">
-                              <span
-                                aria-hidden="true"
-                                className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${req.status === 'APPROVED'
-                                    ? 'bg-emerald-600'
-                                    : req.status === 'REJECTED'
-                                      ? 'bg-rose-600'
-                                      : 'bg-amber-500'
-                                  }`}
-                              />
-                              <Box className="min-w-0 flex-1">
-                                <Text className="break-words text-sm font-semibold text-slate-900">
-                                  {req.classroom?.name ||
-                                    req.classEntity?.name ||
-                                    'Môn học'}
-                                </Text>
-                                <Text className="tabular-nums mt-0.5 text-[13px] text-slate-500">
-                                  Ngày nghỉ: {req.targetDate || req.leaveDate}
-                                </Text>
-                                <Text className="mt-1.5 break-words text-[13px] leading-relaxed text-slate-600">
-                                  {req.reason || req.reasonText}
-                                </Text>
-                              </Box>
-                              <span
-                                className={`flex-shrink-0 rounded-md px-2.5 py-0.5 text-[13px] font-semibold ${req.status === 'APPROVED'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : req.status === 'REJECTED'
-                                      ? 'bg-rose-50 text-rose-700'
-                                      : 'bg-amber-50 text-amber-700'
-                                  }`}
-                              >
-                              {getLeaveStatusLabel(req.status)}
-                            </span>
-                          </Box>
-            </Box>
+                      <span
+                        className={`flex-shrink-0 rounded-md px-2.5 py-0.5 text-[13px] font-semibold ${req.status === 'APPROVED'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : req.status === 'REJECTED'
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-amber-50 text-amber-700'
+                          }`}
+                      >
+                        {getLeaveStatusLabel(req.status)}
+                      </span>
+                    </Box>
+                  </Box>
                 ))}
+              </Box>
+            )}
           </Box>
         )}
       </Box>
-        )}
-    </Box>
     </Page >
   );
 }
