@@ -10,9 +10,11 @@ import {
   ClassEnrollment,
   Classroom,
   EnrollmentStatus,
+  HoSoSinhVien,
   User,
 } from '../../entities';
 import { ThemGhiDanhDto } from './dto/them-ghi-danh.dto';
+import { CapNhatGhiDanhDto } from './dto/cap-nhat-ghi-danh.dto';
 
 @Injectable()
 export class HocVienService {
@@ -21,6 +23,8 @@ export class HocVienService {
     private readonly khoGhiDanh: Repository<ClassEnrollment>,
     @InjectRepository(Classroom)
     private readonly khoLopHoc: Repository<Classroom>,
+    @InjectRepository(HoSoSinhVien)
+    private readonly khoHoSoSinhVien: Repository<HoSoSinhVien>,
     @InjectRepository(User)
     private readonly khoNguoiDung: Repository<User>,
   ) {}
@@ -117,6 +121,114 @@ export class HocVienService {
     });
 
     return this.khoGhiDanh.save(ghiDanhMoi);
+  }
+
+  async capNhatGhiDanh(
+    giangVienId: string,
+    ghiDanhId: string,
+    dto: CapNhatGhiDanhDto,
+  ) {
+    const ghiDanh = await this.khoGhiDanh.findOne({
+      where: { id: ghiDanhId },
+      relations: { classroom: true, student: true },
+    });
+    if (!ghiDanh) {
+      throw new NotFoundException('Không tìm thấy bản ghi ghi danh.');
+    }
+    if (ghiDanh.classroom?.lecturerId !== giangVienId) {
+      throw new ForbiddenException('Bạn không có quyền chỉnh sửa học viên này.');
+    }
+
+    const lopDichId = dto.lopHocId?.trim() || ghiDanh.classId;
+    if (lopDichId !== ghiDanh.classId) {
+      const lopDich = await this.khoLopHoc.findOne({ where: { id: lopDichId } });
+      if (!lopDich) {
+        throw new NotFoundException('Không tìm thấy lớp học phần đích.');
+      }
+      if (lopDich.lecturerId !== giangVienId) {
+        throw new ForbiddenException('Bạn không có quyền chuyển học viên sang lớp này.');
+      }
+    }
+
+    const mssvHienTai = (ghiDanh.student?.studentCode || ghiDanh.studentCode || '').toUpperCase();
+    const mssvMoi =
+      dto.maSinhVien !== undefined && dto.maSinhVien.trim()
+        ? dto.maSinhVien.trim().toUpperCase()
+        : mssvHienTai;
+
+    // Kiểm tra trùng (classId, studentCode) trong lớp đích
+    if (mssvMoi && (lopDichId !== ghiDanh.classId || mssvMoi !== ghiDanh.studentCode)) {
+      const biTrung = await this.khoGhiDanh.findOne({
+        where: { classId: lopDichId, studentCode: mssvMoi },
+      });
+      if (biTrung && biTrung.id !== ghiDanh.id) {
+        throw new ConflictException(
+          `MSSV "${mssvMoi}" đã tồn tại trong lớp học phần đích.`,
+        );
+      }
+    }
+
+    ghiDanh.classId = lopDichId;
+    if (mssvMoi) {
+      ghiDanh.studentCode = mssvMoi;
+    }
+    if (dto.hoTen !== undefined && dto.hoTen.trim()) {
+      ghiDanh.fullName = dto.hoTen.trim();
+    }
+    if (dto.soDienThoai !== undefined) {
+      ghiDanh.phoneNumber = dto.soDienThoai.trim() || null;
+    }
+
+    // Nếu học viên đã liên kết tài khoản Zalo -> đồng bộ MSSV và Họ tên trên User + HoSoSinhVien
+    if (ghiDanh.studentId) {
+      const user = await this.khoNguoiDung.findOne({
+        where: { id: ghiDanh.studentId },
+      });
+      if (user) {
+        if (mssvMoi && mssvMoi !== user.studentCode) {
+          if (ghiDanh.hoSoSinhVienId) {
+            const hoSo = await this.khoHoSoSinhVien.findOne({
+              where: { id: ghiDanh.hoSoSinhVienId },
+            });
+            if (hoSo) {
+              const trungHoSo = await this.khoHoSoSinhVien.findOne({
+                where: { truongHocId: hoSo.truongHocId, maSinhVien: mssvMoi },
+              });
+              if (trungHoSo && trungHoSo.id !== hoSo.id) {
+                throw new ConflictException(
+                  `MSSV "${mssvMoi}" đã thuộc về sinh viên khác trong cùng trường.`,
+                );
+              }
+              hoSo.maSinhVien = mssvMoi;
+              await this.khoHoSoSinhVien.save(hoSo);
+            }
+          } else if (user.truongHocId) {
+            const hoSoMacDinh = await this.khoHoSoSinhVien.findOne({
+              where: { nguoiDungId: user.id, laMacDinh: true },
+            });
+            if (hoSoMacDinh) {
+              const trungHoSo = await this.khoHoSoSinhVien.findOne({
+                where: { truongHocId: hoSoMacDinh.truongHocId, maSinhVien: mssvMoi },
+              });
+              if (trungHoSo && trungHoSo.id !== hoSoMacDinh.id) {
+                throw new ConflictException(
+                  `MSSV "${mssvMoi}" đã thuộc về sinh viên khác trong cùng trường.`,
+                );
+              }
+              hoSoMacDinh.maSinhVien = mssvMoi;
+              await this.khoHoSoSinhVien.save(hoSoMacDinh);
+            }
+          }
+          user.studentCode = mssvMoi;
+        }
+        if (dto.hoTen !== undefined && dto.hoTen.trim()) {
+          user.fullName = dto.hoTen.trim();
+        }
+        await this.khoNguoiDung.save(user);
+      }
+    }
+
+    return this.khoGhiDanh.save(ghiDanh);
   }
 
   async xoaGhiDanh(giangVienId: string, ghiDanhId: string) {

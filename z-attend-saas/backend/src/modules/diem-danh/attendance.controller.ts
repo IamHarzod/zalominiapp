@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Param,
+  Query,
   Body,
   UseGuards,
   HttpCode,
@@ -90,22 +91,40 @@ export class AttendanceController {
    * GET /api/v1/attendance/available-classes
    */
   @Get('available-classes')
-  async getAvailableClasses(@CurrentUser('id') studentId: string) {
+  async getAvailableClasses(
+    @CurrentUser('id') studentId: string,
+    @Query('hoSoId') hoSoId?: string,
+  ) {
     return {
       statusCode: HttpStatus.OK,
-      data: await this.attendanceService.getAvailableClasses(studentId),
+      data: await this.attendanceService.getAvailableClasses(studentId, hoSoId),
     };
   }
 
   /**
-   * SINH VIÊN: Xem danh sách các lớp đã đăng ký tham gia
+   * SINH VIÊN: Xem danh sách các lớp đã đăng ký tham gia (tách theo hồ sơ nếu truyền hoSoId)
    * GET /api/v1/attendance/my-classes
    */
   @Get('my-classes')
-  async getMyClasses(@CurrentUser('id') studentId: string) {
+  async getMyClasses(
+    @CurrentUser('id') studentId: string,
+    @Query('hoSoId') hoSoId?: string,
+  ) {
     return {
       statusCode: HttpStatus.OK,
-      data: await this.attendanceService.getMyEnrolledClasses(studentId),
+      data: await this.attendanceService.getMyEnrolledClasses(studentId, hoSoId),
+    };
+  }
+
+  /**
+   * SINH VIÊN: Xem lịch sử điểm danh cá nhân (tab Chuyên cần)
+   * GET /api/v1/attendance/my-history
+   */
+  @Get('my-history')
+  async getMyHistory(@CurrentUser('id') studentId: string) {
+    return {
+      statusCode: HttpStatus.OK,
+      data: await this.attendanceService.getMyHistory(studentId),
     };
   }
 
@@ -118,10 +137,11 @@ export class AttendanceController {
   async enrollClass(
     @CurrentUser('id') studentId: string,
     @Body('classId') classId: string,
+    @Body('hoSoId') hoSoId?: string,
   ) {
     return {
       statusCode: HttpStatus.CREATED,
-      data: await this.attendanceService.enrollClass(studentId, classId),
+      data: await this.attendanceService.enrollClass(studentId, classId, hoSoId),
     };
   }
 

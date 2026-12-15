@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { Classroom } from './classroom.entity';
 import { User } from './user.entity';
+import { HoSoSinhVien } from './ho-so-sinh-vien.entity';
 
 export enum EnrollmentStatus {
   ENROLLED = 'ENROLLED',
@@ -42,6 +43,13 @@ export class ClassEnrollment {
   @ManyToOne(() => User, (user) => user.enrollments, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'student_id' })
   student: User | null;
+
+  @Column({ type: 'varchar', length: 36, nullable: true, name: 'ho_so_sinh_vien_id' })
+  hoSoSinhVienId: string | null;
+
+  @ManyToOne(() => HoSoSinhVien, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'ho_so_sinh_vien_id' })
+  hoSoSinhVien: HoSoSinhVien | null;
 
   @Column({ type: 'varchar', length: 50, nullable: true, name: 'student_code' })
   studentCode: string | null;

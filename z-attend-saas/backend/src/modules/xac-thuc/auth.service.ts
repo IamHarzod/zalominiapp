@@ -413,18 +413,8 @@ export class AuthService {
         user.cohort = dto.cohort.trim().toUpperCase() || null;
       }
     } else {
-      // Giảng viên / Admin: kiểm tra khóa đổi trường khi đã có lớp học
+      // Giảng viên / Admin: cho phép đổi Trường công tác mặc định tự do (hỗ trợ giảng viên dạy nhiều trường)
       if (dto.truongHocId !== undefined && dto.truongHocId !== user.truongHocId) {
-        if (user.truongHocId) {
-          const soLop = await this.classroomRepository.count({
-            where: { lecturerId: user.id },
-          });
-          if (soLop > 0) {
-            throw new BadRequestException(
-              'Bạn đã tạo lớp học thuộc trường hiện tại nên không thể đổi Trường công tác.',
-            );
-          }
-        }
         if (dto.truongHocId) {
           const truong = await this.khoTruongHoc.findOne({
             where: { id: dto.truongHocId, dangHoatDong: true },
@@ -438,6 +428,9 @@ export class AuthService {
           if (!dto.khoaBoMonId) {
             user.khoaBoMonId = null;
           }
+        } else {
+          user.truongHocId = null;
+          user.khoaBoMonId = null;
         }
       } else if (dto.schoolName !== undefined && !user.truongHocId) {
         user.schoolName = dto.schoolName.trim() || null;

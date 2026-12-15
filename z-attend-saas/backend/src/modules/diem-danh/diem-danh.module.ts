@@ -6,6 +6,8 @@ import {
   Classroom,
   ClassEnrollment,
   CoSoDayHoc,
+  HoSoSinhVien,
+  TruongHoc,
   User,
 } from '../../entities';
 import { AttendanceService } from './attendance.service';
@@ -20,6 +22,8 @@ import { AttendanceGateway } from './attendance.gateway';
       Classroom,
       ClassEnrollment,
       CoSoDayHoc,
+      HoSoSinhVien,
+      TruongHoc,
       User,
     ]),
   ],

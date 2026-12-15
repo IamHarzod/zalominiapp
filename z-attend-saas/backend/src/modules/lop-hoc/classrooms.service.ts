@@ -37,6 +37,7 @@ export class ClassroomsService {
         khoaBoMon: true,
         enrollments: { student: true },
         danhSachLichDay: true,
+        sessions: true,
       },
       order: { createdAt: 'DESC' },
     });
@@ -83,13 +84,26 @@ export class ClassroomsService {
       banKinh = dto.allowedRadius ?? coSo.banKinhMacDinh;
     }
 
+    const truongHocId =
+      dto.truongHocId !== undefined
+        ? dto.truongHocId || null
+        : gv?.truongHocId || null;
+
+    // Nếu giảng viên để trống khoaBoMonId -> Môn chung / Đại cương toàn trường (null)
+    const khoaBoMonId =
+      dto.khoaBoMonId !== undefined
+        ? dto.khoaBoMonId || null
+        : !dto.truongHocId || dto.truongHocId === gv?.truongHocId
+          ? gv?.khoaBoMonId || null
+          : null;
+
     const classroom = this.classroomRepository.create({
       code: dto.code.trim().toUpperCase(),
       name: dto.name.trim(),
       roomCode: dto.roomCode.trim(),
       coSoId,
-      truongHocId: gv?.truongHocId || null,
-      khoaBoMonId: dto.khoaBoMonId || gv?.khoaBoMonId || null,
+      truongHocId,
+      khoaBoMonId,
       defaultLat: Number(viDoMacDinh),
       defaultLong: Number(kinhDoMacDinh),
       allowedRadius: banKinh,
@@ -119,6 +133,15 @@ export class ClassroomsService {
     if (dto.roomCode !== undefined) lopHoc.roomCode = dto.roomCode.trim();
     if (dto.totalSessions !== undefined) lopHoc.totalSessions = dto.totalSessions;
     if (dto.allowedRadius !== undefined) lopHoc.allowedRadius = dto.allowedRadius;
+    if (dto.truongHocId !== undefined) {
+      lopHoc.truongHocId = dto.truongHocId || null;
+      if (dto.khoaBoMonId === undefined) {
+        lopHoc.khoaBoMonId = null;
+      }
+    }
+    if (dto.khoaBoMonId !== undefined) {
+      lopHoc.khoaBoMonId = dto.khoaBoMonId || null;
+    }
 
     if (dto.coSoId !== undefined) {
       if (dto.coSoId) {

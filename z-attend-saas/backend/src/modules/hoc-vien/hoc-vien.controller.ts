@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Body,
   Param,
@@ -17,6 +18,7 @@ import { VaiTro } from '../xac-thuc/decorators/vai-tro.decorator';
 import { CurrentUser } from '../xac-thuc/decorators/current-user.decorator';
 import { HocVienService } from './hoc-vien.service';
 import { ThemGhiDanhDto } from './dto/them-ghi-danh.dto';
+import { CapNhatGhiDanhDto } from './dto/cap-nhat-ghi-danh.dto';
 
 @Controller('api/v1/hoc-vien')
 @UseGuards(JwtAuthGuard, PhanQuyenGuard)
@@ -47,6 +49,20 @@ export class HocVienController {
   ) {
     const data = await this.hocVienService.themGhiDanh(giangVienId, dto);
     return { statusCode: HttpStatus.CREATED, data };
+  }
+
+  @Patch('ghi-danh/:id')
+  async capNhatGhiDanh(
+    @CurrentUser('id') giangVienId: string,
+    @Param('id') ghiDanhId: string,
+    @Body() dto: CapNhatGhiDanhDto,
+  ) {
+    const data = await this.hocVienService.capNhatGhiDanh(
+      giangVienId,
+      ghiDanhId,
+      dto,
+    );
+    return { statusCode: HttpStatus.OK, data };
   }
 
   @Delete('ghi-danh/:id')

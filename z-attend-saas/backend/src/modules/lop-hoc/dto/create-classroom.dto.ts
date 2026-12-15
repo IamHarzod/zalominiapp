@@ -15,11 +15,15 @@ export class CreateClassroomDto {
 
   @IsOptional()
   @IsString()
-  coSoId?: string;
+  truongHocId?: string;
 
   @IsOptional()
   @IsString()
   khoaBoMonId?: string;
+
+  @IsOptional()
+  @IsString()
+  coSoId?: string;
 
   @IsOptional()
   @IsNumber()

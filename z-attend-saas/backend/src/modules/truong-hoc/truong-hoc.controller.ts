@@ -15,6 +15,7 @@ import { VaiTro } from '../xac-thuc/decorators/vai-tro.decorator';
 import { TruongHocService } from './truong-hoc.service';
 import { TaoTruongHocDto } from './dto/tao-truong-hoc.dto';
 import { TaoKhoaBoMonDto } from './dto/tao-khoa-bo-mon.dto';
+import { ImportTruongKhoaDto } from './dto/import-truong-khoa.dto';
 
 @Controller('api/v1/truong-hoc')
 export class TruongHocController {
@@ -40,6 +41,15 @@ export class TruongHocController {
   async taoTruongHoc(@Body() dto: TaoTruongHocDto) {
     const data = await this.truongHocService.taoTruongHoc(dto);
     return { statusCode: HttpStatus.CREATED, data };
+  }
+
+  @Post('import-excel')
+  @UseGuards(JwtAuthGuard, PhanQuyenGuard)
+  @VaiTro(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async importTruongVaKhoa(@Body() dto: ImportTruongKhoaDto) {
+    const data = await this.truongHocService.importTruongVaKhoa(dto.danhSach);
+    return { statusCode: HttpStatus.OK, data };
   }
 
   @Post(':id/khoa-bo-mon')

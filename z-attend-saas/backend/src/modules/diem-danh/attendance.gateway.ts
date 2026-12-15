@@ -117,9 +117,12 @@ export class AttendanceGateway implements OnGatewayConnection, OnGatewayDisconne
   }
 
   /**
-   * Dừng xoay mã QR khi phiên kết thúc
+   * Dừng xoay mã QR khi phiên kết thúc (thủ công hoặc tự động hết giờ)
    */
-  stopQrRotation(sessionId: string): void {
+  stopQrRotation(
+    sessionId: string,
+    meta?: { reason?: 'MANUAL' | 'AUTO_EXPIRED'; absentCount?: number },
+  ): void {
     const timer = this.sessionTimers.get(sessionId);
     if (timer) {
       clearInterval(timer);
@@ -128,7 +131,11 @@ export class AttendanceGateway implements OnGatewayConnection, OnGatewayDisconne
     }
     // Xóa token trên Redis và báo sự kiện kết thúc
     void this.redisService.deleteQrToken(sessionId);
-    this.server?.to(`session:${sessionId}`).emit('session_closed', { sessionId });
+    this.server?.to(`session:${sessionId}`).emit('session_closed', {
+      sessionId,
+      reason: meta?.reason || 'MANUAL',
+      absentCount: meta?.absentCount ?? 0,
+    });
   }
 
   /**
