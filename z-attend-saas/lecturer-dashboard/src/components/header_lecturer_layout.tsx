@@ -8,31 +8,38 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import type { MaModule } from './LuoiChucNang';
-import { THONG_TIN_TRANG } from './ThanhBenTrai';
+import type { MaModule } from './overview_lecturer_dashboard';
+import { THONG_TIN_TRANG } from './sidebar_lecturer_layout';
+import { SearchableSelectDropdown } from './searchable_select_dropdown';
 
-interface ThanhDauTrangProps {
+interface HeaderLecturerLayoutProps {
   moduleHienTai: MaModule;
   lecturer: any;
   lecturerName: string;
   lecturerInitial: string;
   isMockMode: boolean;
   danhSachLop: any[];
+  danhSachTruong: any[];
+  truongLocId: string;
   donChoDuyet: any[];
+  onDoiTruongLoc: (truongId: string) => void;
   onMoMenuMobile: () => void;
   onChonModule: (ma: MaModule) => void;
 }
 
 const TAT_CA_MODULE = Object.values(THONG_TIN_TRANG);
 
-export const ThanhDauTrang: React.FC<ThanhDauTrangProps> = ({
+export const HeaderLecturerLayout: React.FC<HeaderLecturerLayoutProps> = ({
   moduleHienTai,
   lecturer,
   lecturerName,
   lecturerInitial,
   isMockMode,
   danhSachLop,
+  danhSachTruong,
+  truongLocId,
   donChoDuyet,
+  onDoiTruongLoc,
   onMoMenuMobile,
   onChonModule,
 }) => {
@@ -203,8 +210,26 @@ export const ThanhDauTrang: React.FC<ThanhDauTrangProps> = ({
         )}
       </div>
 
-      {/* Phải: Thông báo đơn phép + Mở QR nhanh + Tài khoản */}
+      {/* Phải: Lọc nhanh theo Trường + Thông báo đơn phép + Mở QR nhanh + Tài khoản */}
       <div className="flex flex-shrink-0 items-center gap-2">
+        {danhSachTruong.length > 0 && (
+          <SearchableSelectDropdown
+            compact
+            className="hidden w-[190px] md:block"
+            value={truongLocId}
+            placeholder="Tất cả các trường"
+            options={[
+              { value: '', label: 'Tất cả các trường' },
+              ...danhSachTruong.map((t) => ({
+                value: t.id,
+                label: t.maTruong,
+                subLabel: t.tenTruong,
+              })),
+            ]}
+            onChange={onDoiTruongLoc}
+          />
+        )}
+
         {isMockMode && (
           <span className="hidden rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600 xl:inline">
             Mock Preview

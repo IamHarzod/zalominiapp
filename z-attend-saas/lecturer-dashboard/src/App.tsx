@@ -5,11 +5,14 @@ import {
   MOCK_LEAVE_REQUESTS,
   MOCK_LECTURER,
 } from './data/mockData';
-import { LuoiChucNang, type MaModule } from './components/LuoiChucNang';
-import { ThanhBenTrai } from './components/ThanhBenTrai';
-import { ThanhDauTrang } from './components/ThanhDauTrang';
-import { ChanTrang } from './components/ChanTrang';
-import { ThanhDieuHuongDuoi } from './components/ThanhDieuHuongDuoi';
+import {
+  OverviewLecturerDashboard,
+  type MaModule,
+} from './components/overview_lecturer_dashboard';
+import { SidebarLecturerLayout } from './components/sidebar_lecturer_layout';
+import { HeaderLecturerLayout } from './components/header_lecturer_layout';
+import { FooterLecturerLayout } from './components/footer_lecturer_layout';
+import { BottomNavLecturerLayout } from './components/bottom_nav_lecturer_layout';
 
 const TrangDiemDanh = lazy(() =>
   import('./pages/TrangDiemDanh').then((m) => ({ default: m.TrangDiemDanh })),
@@ -51,8 +54,10 @@ export function App() {
   const [isMockMode, setIsMockMode] = useState(false);
   const [loggedOut, setLoggedOut] = useState(false);
 
-  // Dữ liệu dùng chung cho ô Tìm kiếm nhanh & chuông Thông báo trên Header
+  // Dữ liệu dùng chung cho ô Tìm kiếm nhanh, lọc Trường & chuông Thông báo trên Header
   const [danhSachLopHeader, setDanhSachLopHeader] = useState<any[]>([]);
+  const [danhSachTruongHeader, setDanhSachTruongHeader] = useState<any[]>([]);
+  const [truongLocId, setTruongLocId] = useState('');
   const [donChoDuyetHeader, setDonChoDuyetHeader] = useState<any[]>([]);
 
   const taiDuLieuHeader = useCallback((mock: boolean) => {
@@ -66,11 +71,13 @@ export function App() {
     Promise.all([
       apiClient.get('/classrooms').catch(() => ({ data: { data: [] } })),
       apiClient.get('/leave-requests').catch(() => ({ data: { data: [] } })),
-    ]).then(([resLop, resDon]) => {
+      apiClient.get('/truong-hoc').catch(() => ({ data: { data: [] } })),
+    ]).then(([resLop, resDon, resTruong]) => {
       setDanhSachLopHeader(resLop.data.data || []);
       setDonChoDuyetHeader(
         (resDon.data.data || []).filter((d: any) => d.status === 'PENDING'),
       );
+      setDanhSachTruongHeader(resTruong.data.data || []);
     });
   }, []);
 
@@ -137,7 +144,7 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#f6f7f9] text-slate-900">
       {/* Sidebar trái cố định trên Desktop + Drawer trên Mobile */}
-      <ThanhBenTrai
+      <SidebarLecturerLayout
         moduleHienTai={moduleHienTai}
         thuGon={sidebarThuGon}
         moTrenMobile={moDrawerMobile}
@@ -155,14 +162,17 @@ export function App() {
         }`}
       >
         {/* 1. HEADER */}
-        <ThanhDauTrang
+        <HeaderLecturerLayout
           moduleHienTai={moduleHienTai}
           lecturer={lecturer}
           lecturerName={lecturerName}
           lecturerInitial={lecturerInitial}
           isMockMode={isMockMode}
           danhSachLop={danhSachLopHeader}
+          danhSachTruong={danhSachTruongHeader}
+          truongLocId={truongLocId}
           donChoDuyet={donChoDuyetHeader}
+          onDoiTruongLoc={setTruongLocId}
           onMoMenuMobile={() => setMoDrawerMobile(true)}
           onChonModule={setModuleHienTai}
         />
@@ -171,15 +181,19 @@ export function App() {
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 md:py-7 lg:px-8">
           <Suspense fallback={TAB_FALLBACK}>
             {moduleHienTai === 'trang-chu' && (
-              <LuoiChucNang
+              <OverviewLecturerDashboard
                 isMockMode={isMockMode}
                 tenGiangVien={lecturerName}
                 tenTruong={lecturer?.schoolName}
                 onChonModule={setModuleHienTai}
               />
             )}
-            {moduleHienTai === 'diem-danh' && <TrangDiemDanh isMockMode={isMockMode} />}
-            {moduleHienTai === 'lop-hoc' && <TrangLopHoc isMockMode={isMockMode} />}
+            {moduleHienTai === 'diem-danh' && (
+              <TrangDiemDanh isMockMode={isMockMode} truongLocId={truongLocId} />
+            )}
+            {moduleHienTai === 'lop-hoc' && (
+              <TrangLopHoc isMockMode={isMockMode} truongLocId={truongLocId} />
+            )}
             {moduleHienTai === 'hoc-vien' && (
               <TrangHocVien
                 isMockMode={isMockMode}
@@ -226,7 +240,7 @@ export function App() {
         </main>
 
         {/* 3. FOOTER */}
-        <ChanTrang
+        <FooterLecturerLayout
           tenTruong={lecturer?.schoolName}
           isMockMode={isMockMode}
           onChonModule={setModuleHienTai}
@@ -234,7 +248,7 @@ export function App() {
       </div>
 
       {/* Bottom Navigation giữ riêng cho Mobile */}
-      <ThanhDieuHuongDuoi
+      <BottomNavLecturerLayout
         moduleHienTai={moduleHienTai}
         onChonModule={setModuleHienTai}
       />

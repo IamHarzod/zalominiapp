@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   KeyRound,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -44,6 +45,14 @@ export const TrangHocVien: React.FC<TrangHocVienProps> = ({
   const [maSinhVien, setMaSinhVien] = useState('');
   const [hoTen, setHoTen] = useState('');
   const [soDienThoai, setSoDienThoai] = useState('');
+
+  // Modal chỉnh sửa học viên (đổi lớp học phần, sửa MSSV, họ tên, SĐT)
+  const [dangSua, setDangSua] = useState<HocVienItem | null>(null);
+  const [suaLopId, setSuaLopId] = useState('');
+  const [suaMssv, setSuaMssv] = useState('');
+  const [suaHoTen, setSuaHoTen] = useState('');
+  const [suaSdt, setSuaSdt] = useState('');
+  const [dangLuuSua, setDangLuuSua] = useState(false);
 
   const taiDuLieu = async () => {
     if (isMockMode) {
@@ -92,6 +101,34 @@ export const TrangHocVien: React.FC<TrangHocVienProps> = ({
       await taiDuLieu();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Không thể thêm học viên.');
+    }
+  };
+
+  const moModalSua = (hv: HocVienItem) => {
+    setDangSua(hv);
+    setSuaLopId(hv.lopHocId);
+    setSuaMssv(hv.maSinhVien);
+    setSuaHoTen(hv.hoTen);
+    setSuaSdt(hv.soDienThoai || '');
+  };
+
+  const xuLyLuuSua = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dangSua || !suaLopId || !suaMssv.trim() || !suaHoTen.trim()) return;
+    setDangLuuSua(true);
+    try {
+      await apiClient.patch(`/hoc-vien/ghi-danh/${dangSua.ghiDanhId}`, {
+        lopHocId: suaLopId,
+        maSinhVien: suaMssv.trim(),
+        hoTen: suaHoTen.trim(),
+        soDienThoai: suaSdt.trim(),
+      });
+      setDangSua(null);
+      await taiDuLieu();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Không thể cập nhật thông tin học viên.');
+    } finally {
+      setDangLuuSua(false);
     }
   };
 
@@ -308,6 +345,14 @@ export const TrangHocVien: React.FC<TrangHocVienProps> = ({
                 </td>
                 <td className="px-4 py-3 text-right">
                   <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => moModalSua(hv)}
+                      title="Chỉnh sửa lớp học và MSSV"
+                      className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                    </button>
                     {hv.sinhVienId && (
                       <button
                         type="button"
@@ -343,6 +388,87 @@ export const TrangHocVien: React.FC<TrangHocVienProps> = ({
           </tbody>
         </table>
       </div>
+      {/* Modal chỉnh sửa học viên */}
+      {dangSua && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={xuLyLuuSua}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2 className="text-lg font-bold text-slate-900">
+              Chỉnh sửa học viên
+            </h2>
+            <div>
+              <label className="block text-[13px] font-medium text-slate-600">
+                Lớp học phần *
+              </label>
+              <select
+                required
+                value={suaLopId}
+                onChange={(e) => setSuaLopId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {danhSachLop.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.code} — {l.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[13px] font-medium text-slate-600">
+                Mã số sinh viên (MSSV) *
+              </label>
+              <input
+                type="text"
+                required
+                value={suaMssv}
+                onChange={(e) => setSuaMssv(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase"
+              />
+            </div>
+            <div>
+              <label className="block text-[13px] font-medium text-slate-600">
+                Họ và tên *
+              </label>
+              <input
+                type="text"
+                required
+                value={suaHoTen}
+                onChange={(e) => setSuaHoTen(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-[13px] font-medium text-slate-600">
+                Số điện thoại
+              </label>
+              <input
+                type="tel"
+                value={suaSdt}
+                onChange={(e) => setSuaSdt(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDangSua(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={dangLuuSua}
+                className="rounded-lg bg-[#0068ff] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0052cc] disabled:opacity-50"
+              >
+                {dangLuuSua ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

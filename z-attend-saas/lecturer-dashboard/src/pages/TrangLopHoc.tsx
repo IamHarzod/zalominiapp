@@ -1,16 +1,25 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Upload, Download, MapPin, Bot } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Plus, Upload, Download, MapPin, Bot, Pencil } from 'lucide-react';
 import apiClient from '../services/api';
 import { MOCK_CLASSROOMS, MOCK_RISK_RESULTS } from '../data/mockData';
+import { SearchableSelectDropdown } from '../components/searchable_select_dropdown';
 
 interface TrangLopHocProps {
   isMockMode: boolean;
+  truongLocId?: string;
 }
 
-export const TrangLopHoc: React.FC<TrangLopHocProps> = ({ isMockMode }) => {
+export const TrangLopHoc: React.FC<TrangLopHocProps> = ({
+  isMockMode,
+  truongLocId = '',
+}) => {
   const [classrooms, setClassrooms] = useState<any[]>([]);
   const [danhSachCoSo, setDanhSachCoSo] = useState<any[]>([]);
+  const [danhSachTruong, setDanhSachTruong] = useState<any[]>([]);
   const [coSoId, setCoSoId] = useState('');
+  const [truongHocId, setTruongHocId] = useState('');
+  const [khoaBoMonId, setKhoaBoMonId] = useState('');
+  const [dangSuaId, setDangSuaId] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
 
   const [code, setCode] = useState('');
@@ -32,11 +41,13 @@ export const TrangLopHoc: React.FC<TrangLopHocProps> = ({ isMockMode }) => {
       return;
     }
     try {
-      const [res, resCoSo] = await Promise.all([
+      const [res, resCoSo, resTruong] = await Promise.all([
         apiClient.get('/classrooms'),
         apiClient.get('/co-so-day-hoc').catch(() => ({ data: { data: [] } })),
+        apiClient.get('/truong-hoc').catch(() => ({ data: { data: [] } })),
       ]);
       setDanhSachCoSo(resCoSo.data.data || []);
+      setDanhSachTruong(resTruong.data.data || []);
       const list = res.data.data || [];
       setClassrooms(list.length > 0 ? list : MOCK_CLASSROOMS);
     } catch {
@@ -56,47 +67,79 @@ export const TrangLopHoc: React.FC<TrangLopHocProps> = ({ isMockMode }) => {
     });
   };
 
+  const danhSachKhoaCuaTruong = useMemo(() => {
+    const t = danhSachTruong.find((item) => item.id === truongHocId);
+    return t?.danhSachKhoa || [];
+  }, [danhSachTruong, truongHocId]);
+
+  const classroomsHienThi = useMemo(() => {
+    if (!truongLocId) return classrooms;
+    return classrooms.filter((c) => c.truongHocId === truongLocId);
+  }, [classrooms, truongLocId]);
+
+  const moModalTaoMoi = () => {
+    setDangSuaId(null);
+    setCode('');
+    setName('');
+    setRoomCode('');
+    setCoSoId('');
+    setTruongHocId(truongLocId || '');
+    setKhoaBoMonId('');
+    setLat(10.7769);
+    setLong(106.7009);
+    setRadius(50);
+    setShowModal(true);
+  };
+
+  const moModalSuaLop = (cls: any) => {
+    setDangSuaId(cls.id);
+    setCode(cls.code || '');
+    setName(cls.name || '');
+    setRoomCode(cls.roomCode || '');
+    setCoSoId(cls.coSoId || '');
+    setTruongHocId(cls.truongHocId || '');
+    setKhoaBoMonId(cls.khoaBoMonId || '');
+    setLat(Number(cls.defaultLat || 10.7769));
+    setLong(Number(cls.defaultLong || 106.7009));
+    setRadius(Number(cls.allowedRadius || 50));
+    setShowModal(true);
+  };
+
   const handleCreateClassroom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isMockMode) {
-      setClassrooms((prev) => [
-        {
-          id: `cls-${Date.now()}`,
-          code: code.toUpperCase(),
-          name,
-          roomCode,
-          defaultLat: lat,
-          defaultLong: long,
-          allowedRadius: radius,
-          enrollments: [],
-        },
-        ...prev,
-      ]);
       setShowModal(false);
-      setCode('');
-      setName('');
-      setRoomCode('');
       return;
     }
 
     try {
-      await apiClient.post('/classrooms', {
+      const payload = {
         code,
         name,
         roomCode,
+        truongHocId: truongHocId || '',
+        khoaBoMonId: khoaBoMonId || '',
         coSoId: coSoId || undefined,
         defaultLat: Number(lat),
         defaultLong: Number(long),
         allowedRadius: Number(radius),
-      });
+      };
+      if (dangSuaId) {
+        await apiClient.patch(`/classrooms/${dangSuaId}`, payload);
+      } else {
+        await apiClient.post('/classrooms', payload);
+      }
       setShowModal(false);
+      setDangSuaId(null);
       setCode('');
       setName('');
       setRoomCode('');
       setCoSoId('');
+      setTruongHocId('');
+      setKhoaBoMonId('');
       fetchClassrooms();
     } catch (err: any) {
-      alert(err?.response?.data?.message || 'Lỗi tạo lớp học');
+      alert(err?.response?.data?.message || 'Lỗi lưu lớp học');
     }
   };
 
@@ -210,7 +253,7 @@ export const TrangLopHoc: React.FC<TrangLopHocProps> = ({ isMockMode }) => {
             <Download size={16} /> File Excel mẫu
           </button>
           <button
-            onClick={() => setShowModal(true)}
+            onClick={moModalTaoMoi}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0068ff] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0052cc]"
           >
             <Plus size={16} /> Tạo lớp mới
@@ -220,7 +263,7 @@ export const TrangLopHoc: React.FC<TrangLopHocProps> = ({ isMockMode }) => {
 
       {/* Class Grid */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-        {classrooms.map((cls) => (
+        {classroomsHienThi.map((cls) => (
           <article
             key={cls.id}
             className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5"
@@ -228,7 +271,17 @@ export const TrangLopHoc: React.FC<TrangLopHocProps> = ({ isMockMode }) => {
             <div>
               <div className="flex items-center justify-between text-[13px] text-slate-500">
                 <span className="font-semibold text-[#0068ff]">{cls.code}</span>
-                <span>{cls.roomCode}</span>
+                <div className="flex items-center gap-2">
+                  <span>{cls.roomCode}</span>
+                  <button
+                    type="button"
+                    onClick={() => moModalSuaLop(cls)}
+                    title="Chỉnh sửa Trường, Khoa và thông tin lớp"
+                    className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <Pencil size={14} />
+                  </button>
+                </div>
               </div>
               <h2 className="mt-2 text-base font-semibold text-slate-900">
                 {cls.name}
@@ -342,12 +395,64 @@ export const TrangLopHoc: React.FC<TrangLopHocProps> = ({ isMockMode }) => {
       )}
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => setShowModal(false)}
+        >
           <form
             onSubmit={handleCreateClassroom}
-            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
           >
-            <h2 className="text-lg font-bold text-slate-900">Tạo lớp học phần mới</h2>
+            <h2 className="text-lg font-bold text-slate-900">
+              {dangSuaId ? 'Chỉnh sửa lớp học phần' : 'Tạo lớp học phần mới'}
+            </h2>
+            {danhSachTruong.length > 0 && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[13px] font-medium text-slate-600">
+                    Trường giảng dạy
+                  </label>
+                  <SearchableSelectDropdown
+                    className="mt-1"
+                    value={truongHocId}
+                    placeholder="Mặc định theo hồ sơ GV"
+                    options={[
+                      { value: '', label: 'Mặc định theo hồ sơ GV' },
+                      ...danhSachTruong.map((t) => ({
+                        value: t.id,
+                        label: t.tenTruong,
+                        subLabel: t.maTruong,
+                      })),
+                    ]}
+                    onChange={(val) => {
+                      setTruongHocId(val);
+                      setKhoaBoMonId('');
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[13px] font-medium text-slate-600">
+                    Khoa / Ngành
+                  </label>
+                  <SearchableSelectDropdown
+                    className="mt-1"
+                    value={khoaBoMonId}
+                    disabled={!truongHocId}
+                    placeholder="Môn chung / Đại cương"
+                    options={[
+                      { value: '', label: 'Môn chung / Đại cương toàn trường' },
+                      ...danhSachKhoaCuaTruong.map((k: any) => ({
+                        value: k.id,
+                        label: k.tenKhoa,
+                        subLabel: k.maKhoa,
+                      })),
+                    ]}
+                    onChange={(val) => setKhoaBoMonId(val)}
+                  />
+                </div>
+              </div>
+            )}
             <div>
               <label className="block text-[13px] font-medium text-slate-600">Mã lớp</label>
               <input

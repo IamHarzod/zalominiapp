@@ -27,7 +27,7 @@ export type MaModule =
   | 'don-phep'
   | 'ca-nhan';
 
-interface LuoiChucNangProps {
+interface OverviewLecturerDashboardProps {
   isMockMode: boolean;
   tenGiangVien: string;
   tenTruong?: string | null;
@@ -84,7 +84,7 @@ const DANH_SACH_CHUC_NANG: Array<{
   },
 ];
 
-export const LuoiChucNang: React.FC<LuoiChucNangProps> = ({
+export const OverviewLecturerDashboard: React.FC<OverviewLecturerDashboardProps> = ({
   isMockMode,
   tenTruong,
   onChonModule,

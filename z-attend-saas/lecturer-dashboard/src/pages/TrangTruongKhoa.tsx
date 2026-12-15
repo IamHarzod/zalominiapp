@@ -1,13 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   ArrowLeft,
   BookOpen,
   Building,
   CheckCircle2,
+  Download,
   MapPin,
   Plus,
   Search,
   ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import apiClient from '../services/api';
 
@@ -63,6 +66,8 @@ export const TrangTruongKhoa: React.FC<TrangTruongKhoaProps> = ({
   const [maKhoa, setMaKhoa] = useState('');
   const [tenKhoa, setTenKhoa] = useState('');
   const [dangLuu, setDangLuu] = useState(false);
+  const [dangImport, setDangImport] = useState(false);
+  const inputFileRef = useRef<HTMLInputElement | null>(null);
 
   const laAdmin = lecturer?.role === 'ADMIN';
 
@@ -163,6 +168,80 @@ export const TrangTruongKhoa: React.FC<TrangTruongKhoaProps> = ({
     }
   };
 
+  const taiFileExcelMau = () => {
+    const duLieuMau = [
+      {
+        'Mã trường': 'HUTECH',
+        'Tên trường': 'Trường Đại học Công nghệ TP.HCM (HUTECH)',
+        'Địa chỉ': '475A Điện Biên Phủ, Quận Bình Thạnh, TP.HCM',
+        'Mã khoa': 'CNTT',
+        'Tên khoa': 'Khoa Công nghệ Thông tin',
+      },
+      {
+        'Mã trường': 'HUTECH',
+        'Tên trường': 'Trường Đại học Công nghệ TP.HCM (HUTECH)',
+        'Địa chỉ': '475A Điện Biên Phủ, Quận Bình Thạnh, TP.HCM',
+        'Mã khoa': 'QTKD',
+        'Tên khoa': 'Khoa Quản trị Kinh doanh',
+      },
+      {
+        'Mã trường': 'NEU',
+        'Tên trường': 'Đại học Kinh tế Quốc dân (NEU)',
+        'Địa chỉ': '207 Giải Phóng, Quận Hai Bà Trưng, Hà Nội',
+        'Mã khoa': 'CNTT',
+        'Tên khoa': 'Khoa Công nghệ Thông tin',
+      },
+    ];
+    const ws = XLSX.utils.json_to_sheet(duLieuMau);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'TruongVaKhoa');
+    XLSX.writeFile(wb, 'Mau_Import_Truong_Khoa_ZAttend.xlsx');
+  };
+
+  const xuLyImportExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setDangImport(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows: any[] = XLSX.utils.sheet_to_json(sheet);
+
+      const danhSach = rows
+        .map((r) => ({
+          maTruong: String(r['Mã trường'] || r.maTruong || r.MA_TRUONG || '').trim(),
+          tenTruong: String(r['Tên trường'] || r.tenTruong || r.TEN_TRUONG || '').trim(),
+          diaChi: String(r['Địa chỉ'] || r.diaChi || r.DIA_CHI || '').trim(),
+          maKhoa: String(r['Mã khoa'] || r.maKhoa || r.MA_KHOA || '').trim(),
+          tenKhoa: String(r['Tên khoa'] || r.tenKhoa || r.TEN_KHOA || '').trim(),
+        }))
+        .filter((item) => item.maTruong && item.tenTruong);
+
+      if (danhSach.length === 0) {
+        alert('File Excel chưa có dòng dữ liệu hợp lệ (cần tối thiểu cột "Mã trường" và "Tên trường").');
+        return;
+      }
+
+      if (isMockMode) {
+        alert(`Chế độ Mock: đã đọc ${danhSach.length} dòng trường/khoa hợp lệ.`);
+        return;
+      }
+
+      const res = await apiClient.post('/truong-hoc/import-excel', { danhSach });
+      const kq = res.data.data;
+      await taiDanhSach();
+      alert(
+        `Import thành công! Thêm mới ${kq.soTruongMoi} trường học và ${kq.soKhoaMoi} khoa/bộ môn (xử lý ${kq.tongDongXuLy} dòng).`,
+      );
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Lỗi khi import file Excel Trường/Khoa.');
+    } finally {
+      setDangImport(false);
+      if (inputFileRef.current) inputFileRef.current.value = '';
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
@@ -195,13 +274,37 @@ export const TrangTruongKhoa: React.FC<TrangTruongKhoaProps> = ({
             </button>
           )}
           {laAdmin && (
-            <button
-              type="button"
-              onClick={() => setHienModalTruong(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0068ff] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0052cc]"
-            >
-              <Plus size={16} /> Thêm trường học
-            </button>
+            <>
+              <input
+                ref={inputFileRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={xuLyImportExcel}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={taiFileExcelMau}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                <Download size={15} /> Tải file mẫu
+              </button>
+              <button
+                type="button"
+                disabled={dangImport}
+                onClick={() => inputFileRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-[#0068ff] transition-colors hover:bg-blue-100 disabled:opacity-50"
+              >
+                <Upload size={15} /> {dangImport ? 'Đang nhập...' : 'Import Excel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setHienModalTruong(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0068ff] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0052cc]"
+              >
+                <Plus size={16} /> Thêm trường học
+              </button>
+            </>
           )}
         </div>
       </div>

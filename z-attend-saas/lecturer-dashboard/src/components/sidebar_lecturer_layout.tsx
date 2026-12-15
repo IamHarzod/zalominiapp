@@ -14,7 +14,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { MaModule } from './LuoiChucNang';
+import type { MaModule } from './overview_lecturer_dashboard';
 
 export interface ThongTinModule {
   ma: MaModule;
@@ -109,7 +109,7 @@ const NHOM_DIEU_HUONG: Array<{
   },
 ];
 
-interface ThanhBenTraiProps {
+interface SidebarLecturerLayoutProps {
   moduleHienTai: MaModule;
   thuGon: boolean;
   moTrenMobile: boolean;
@@ -120,7 +120,7 @@ interface ThanhBenTraiProps {
   onDangXuat: () => void;
 }
 
-export const ThanhBenTrai: React.FC<ThanhBenTraiProps> = ({
+export const SidebarLecturerLayout: React.FC<SidebarLecturerLayoutProps> = ({
   moduleHienTai,
   thuGon,
   moTrenMobile,

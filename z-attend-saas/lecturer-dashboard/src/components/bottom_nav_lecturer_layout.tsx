@@ -1,8 +1,8 @@
 import React from 'react';
 import { CalendarDays, FileCheck2, Home, User } from 'lucide-react';
-import type { MaModule } from './LuoiChucNang';
+import type { MaModule } from './overview_lecturer_dashboard';
 
-interface ThanhDieuHuongDuoiProps {
+interface BottomNavLecturerLayoutProps {
   moduleHienTai: MaModule;
   onChonModule: (ma: MaModule) => void;
 }
@@ -18,7 +18,7 @@ const CAC_TAB: Array<{
   { ma: 'ca-nhan', nhan: 'Cá nhân', icon: User },
 ];
 
-export const ThanhDieuHuongDuoi: React.FC<ThanhDieuHuongDuoiProps> = ({
+export const BottomNavLecturerLayout: React.FC<BottomNavLecturerLayoutProps> = ({
   moduleHienTai,
   onChonModule,
 }) => {

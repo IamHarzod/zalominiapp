@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Lock, LogOut, Save, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Camera, LogOut, Save, ShieldCheck } from 'lucide-react';
 import apiClient from '../services/api';
+import { SearchableSelectDropdown } from '../components/searchable_select_dropdown';
 
 interface TrangCaNhanProps {
   lecturer: any;
@@ -21,7 +22,6 @@ export const TrangCaNhan: React.FC<TrangCaNhanProps> = ({
   const [phoneNumber, setPhoneNumber] = useState(lecturer?.phoneNumber || '');
   const [truongHocId, setTruongHocId] = useState(lecturer?.truongHocId || '');
   const [khoaBoMonId, setKhoaBoMonId] = useState(lecturer?.khoaBoMonId || '');
-  const [daCoLopHoc, setDaCoLopHoc] = useState(Boolean(lecturer?.daCoLopHoc));
   const [danhSachTruong, setDanhSachTruong] = useState<any[]>([]);
   const [avatarUrl, setAvatarUrl] = useState(lecturer?.avatarUrl || '');
   const [saving, setSaving] = useState(false);
@@ -40,7 +40,6 @@ export const TrangCaNhan: React.FC<TrangCaNhanProps> = ({
       if (p) {
         setTruongHocId(p.truongHocId || '');
         setKhoaBoMonId(p.khoaBoMonId || '');
-        setDaCoLopHoc(Boolean(p.daCoLopHoc));
       }
     });
   }, [isMockMode]);
@@ -261,32 +260,28 @@ export const TrangCaNhan: React.FC<TrangCaNhanProps> = ({
           <div>
             <label
               htmlFor="lecturer-school"
-              className="flex items-center gap-1.5 text-sm font-medium text-slate-700"
+              className="block text-sm font-medium text-slate-700"
             >
-              Trường công tác
-              {daCoLopHoc && (
-                <span className="inline-flex items-center gap-0.5 text-xs font-normal text-slate-400">
-                  <Lock size={12} /> Đã khóa vì đã có lớp
-                </span>
-              )}
+              Trường công tác mặc định
             </label>
-            <select
+            <SearchableSelectDropdown
               id="lecturer-school"
+              className="mt-1.5"
               value={truongHocId}
-              disabled={daCoLopHoc}
-              onChange={(e) => {
-                setTruongHocId(e.target.value);
+              placeholder="— Chọn Trường đại học —"
+              options={[
+                { value: '', label: '— Chọn Trường đại học —' },
+                ...danhSachTruong.map((t) => ({
+                  value: t.id,
+                  label: t.tenTruong,
+                  subLabel: t.maTruong,
+                })),
+              ]}
+              onChange={(val) => {
+                setTruongHocId(val);
                 setKhoaBoMonId('');
               }}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus-visible:border-[#0068ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff]/20 disabled:bg-slate-100 disabled:text-slate-500"
-            >
-              <option value="">— Chọn Trường đại học —</option>
-              {danhSachTruong.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.tenTruong}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <div className="sm:col-span-2">
@@ -296,20 +291,22 @@ export const TrangCaNhan: React.FC<TrangCaNhanProps> = ({
             >
               Khoa / Bộ môn
             </label>
-            <select
+            <SearchableSelectDropdown
               id="lecturer-faculty"
+              className="mt-1.5"
               value={khoaBoMonId}
               disabled={!truongHocId}
-              onChange={(e) => setKhoaBoMonId(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus-visible:border-[#0068ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff]/20 disabled:bg-slate-100 disabled:text-slate-500"
-            >
-              <option value="">— Chọn Khoa / Bộ môn —</option>
-              {danhSachKhoa.map((k: any) => (
-                <option key={k.id} value={k.id}>
-                  {k.tenKhoa}
-                </option>
-              ))}
-            </select>
+              placeholder="— Chọn Khoa / Bộ môn —"
+              options={[
+                { value: '', label: '— Chọn Khoa / Bộ môn —' },
+                ...danhSachKhoa.map((k: any) => ({
+                  value: k.id,
+                  label: k.tenKhoa,
+                  subLabel: k.maKhoa,
+                })),
+              ]}
+              onChange={(val) => setKhoaBoMonId(val)}
+            />
           </div>
         </div>
 
