@@ -35,6 +35,7 @@ interface RosterStudent {
 interface TrangDiemDanhProps {
   isMockMode: boolean;
   truongLocId?: string;
+  isVisible?: boolean;
 }
 
 function formatMMSS(totalSeconds: number): string {
@@ -47,6 +48,7 @@ function formatMMSS(totalSeconds: number): string {
 export const TrangDiemDanh: React.FC<TrangDiemDanhProps> = ({
   isMockMode,
   truongLocId = '',
+  isVisible = true,
 }) => {
   const [classrooms, setClassrooms] = useState<any[]>([]);
   const [danhSachCoSo, setDanhSachCoSo] = useState<any[]>([]);
@@ -113,6 +115,43 @@ export const TrangDiemDanh: React.FC<TrangDiemDanhProps> = ({
   useEffect(() => {
     loadClassrooms(false);
   }, [isMockMode]);
+
+  // Tự động khôi phục phiên điểm danh đang mở trên Backend (chống mất phiên khi F5 / tải lại trang)
+  useEffect(() => {
+    if (isMockMode) return;
+    let cancelled = false;
+    apiClient
+      .get('/attendance/sessions/active')
+      .then((res) => {
+        if (cancelled) return;
+        const activeData = res.data?.data;
+        if (!activeData?.session) return;
+        const s = activeData.session;
+        setSelectedClassId(s.classId);
+        if (s.coSoId) setCoSoDangChon(s.coSoId);
+        if (s.sessionNumber) setSessionNumber(Number(s.sessionNumber));
+        if (s.allowedRadius) setAllowedRadius(Number(s.allowedRadius));
+        if (s.lateThresholdMinutes) {
+          setLateThresholdMinutes(Number(s.lateThresholdMinutes));
+        }
+        setActiveSession(s);
+        setSessionClosed(false);
+        setCloseReason(null);
+        setRemainingSessionSec(Number(s.remainingSeconds ?? 0));
+        setAttendees(activeData.attendees || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isMockMode]);
+
+  // Khi quay lại tab Điểm danh (và không có phiên đang chạy), làm mới nhẹ danh sách lớp & lịch hôm nay
+  useEffect(() => {
+    if (isVisible && !activeSession) {
+      void loadClassrooms(true);
+    }
+  }, [isVisible]);
 
   const classroomsLoc = useMemo(() => {
     if (!truongLocId) return classrooms;

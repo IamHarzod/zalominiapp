@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -102,8 +101,10 @@ export const TrangTruongKhoa: React.FC<TrangTruongKhoaProps> = ({
     taiDanhSach();
   }, [isMockMode, lecturer?.truongHocId]);
 
+  const deferredTuKhoa = useDeferredValue(tuKhoa);
+
   const danhSachLoc = useMemo(() => {
-    const q = tuKhoa.trim().toLowerCase();
+    const q = deferredTuKhoa.trim().toLowerCase();
     if (!q) return danhSachTruong;
     return danhSachTruong.filter((t) => {
       const khopTruong =
@@ -116,7 +117,7 @@ export const TrangTruongKhoa: React.FC<TrangTruongKhoaProps> = ({
       );
       return khopTruong || khopKhoa;
     });
-  }, [danhSachTruong, tuKhoa]);
+  }, [danhSachTruong, deferredTuKhoa]);
 
   const truongDangChon = useMemo(
     () =>
@@ -168,7 +169,8 @@ export const TrangTruongKhoa: React.FC<TrangTruongKhoaProps> = ({
     }
   };
 
-  const taiFileExcelMau = () => {
+  const taiFileExcelMau = async () => {
+    const XLSX = await import('xlsx');
     const duLieuMau = [
       {
         'Mã trường': 'HUTECH',
@@ -203,7 +205,10 @@ export const TrangTruongKhoa: React.FC<TrangTruongKhoaProps> = ({
     if (!file) return;
     setDangImport(true);
     try {
-      const buffer = await file.arrayBuffer();
+      const [buffer, XLSX] = await Promise.all([
+        file.arrayBuffer(),
+        import('xlsx'),
+      ]);
       const wb = XLSX.read(buffer, { type: 'array' });
       const sheet = wb.Sheets[wb.SheetNames[0]];
       const rows: any[] = XLSX.utils.sheet_to_json(sheet);

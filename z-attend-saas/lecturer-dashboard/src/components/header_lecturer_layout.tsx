@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   ChevronRight,
@@ -29,7 +29,7 @@ interface HeaderLecturerLayoutProps {
 
 const TAT_CA_MODULE = Object.values(THONG_TIN_TRANG);
 
-export const HeaderLecturerLayout: React.FC<HeaderLecturerLayoutProps> = ({
+export const HeaderLecturerLayout: React.FC<HeaderLecturerLayoutProps> = React.memo(({
   moduleHienTai,
   lecturer,
   lecturerName,
@@ -44,6 +44,7 @@ export const HeaderLecturerLayout: React.FC<HeaderLecturerLayoutProps> = ({
   onChonModule,
 }) => {
   const [tuKhoa, setTuKhoa] = useState('');
+  const deferredTuKhoa = useDeferredValue(tuKhoa);
   const [moGoiY, setMoGoiY] = useState(false);
   const [moThongBao, setMoThongBao] = useState(false);
 
@@ -51,6 +52,7 @@ export const HeaderLecturerLayout: React.FC<HeaderLecturerLayoutProps> = ({
   const notifBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!moGoiY && !moThongBao) return;
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (searchBoxRef.current && !searchBoxRef.current.contains(target)) {
@@ -62,10 +64,10 @@ export const HeaderLecturerLayout: React.FC<HeaderLecturerLayoutProps> = ({
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [moGoiY, moThongBao]);
 
   const ketQuaTimKiem = useMemo(() => {
-    const q = tuKhoa.trim().toLowerCase();
+    const q = deferredTuKhoa.trim().toLowerCase();
     if (!q) {
       return {
         modules: TAT_CA_MODULE.slice(0, 5),
@@ -85,7 +87,19 @@ export const HeaderLecturerLayout: React.FC<HeaderLecturerLayoutProps> = ({
       )
       .slice(0, 4);
     return { modules, lops };
-  }, [tuKhoa, danhSachLop]);
+  }, [deferredTuKhoa, danhSachLop]);
+
+  const truongOptions = useMemo(
+    () => [
+      { value: '', label: 'Tất cả các trường' },
+      ...danhSachTruong.map((t) => ({
+        value: t.id,
+        label: t.maTruong,
+        subLabel: t.tenTruong,
+      })),
+    ],
+    [danhSachTruong],
+  );
 
   const thongTinTrang = THONG_TIN_TRANG[moduleHienTai];
 
@@ -218,14 +232,7 @@ export const HeaderLecturerLayout: React.FC<HeaderLecturerLayoutProps> = ({
             className="hidden w-[190px] md:block"
             value={truongLocId}
             placeholder="Tất cả các trường"
-            options={[
-              { value: '', label: 'Tất cả các trường' },
-              ...danhSachTruong.map((t) => ({
-                value: t.id,
-                label: t.maTruong,
-                subLabel: t.tenTruong,
-              })),
-            ]}
+            options={truongOptions}
             onChange={onDoiTruongLoc}
           />
         )}
@@ -349,4 +356,4 @@ export const HeaderLecturerLayout: React.FC<HeaderLecturerLayoutProps> = ({
       </div>
     </header>
   );
-};
+});

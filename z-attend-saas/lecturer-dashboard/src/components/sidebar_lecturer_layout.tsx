@@ -120,7 +120,7 @@ interface SidebarLecturerLayoutProps {
   onDangXuat: () => void;
 }
 
-export const SidebarLecturerLayout: React.FC<SidebarLecturerLayoutProps> = ({
+export const SidebarLecturerLayout: React.FC<SidebarLecturerLayoutProps> = React.memo(({
   moduleHienTai,
   thuGon,
   moTrenMobile,
@@ -287,4 +287,4 @@ export const SidebarLecturerLayout: React.FC<SidebarLecturerLayoutProps> = ({
       )}
     </>
   );
-};
+});

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clock, MapPin, Play, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Clock, MapPin, Pencil, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import apiClient from '../services/api';
 import { MOCK_CLASSROOMS } from '../data/mockData';
 
@@ -58,6 +58,13 @@ export const TrangLichDay: React.FC<TrangLichDayProps> = ({
   const [gioKetThuc, setGioKetThuc] = useState('09:30');
   const [maPhong, setMaPhong] = useState('');
   const [dangLuu, setDangLuu] = useState(false);
+
+  // Modal điều chỉnh giờ học chỉ trong ngày hôm nay
+  const [caDieuChinh, setCaDieuChinh] = useState<any | null>(null);
+  const [gioBatDauTam, setGioBatDauTam] = useState('07:30');
+  const [gioKetThucTam, setGioKetThucTam] = useState('09:30');
+  const [maPhongTam, setMaPhongTam] = useState('');
+  const [dangLuuDieuChinh, setDangLuuDieuChinh] = useState(false);
 
   const thuHomNay = useMemo(() => layThuHomNayVN(), []);
 
@@ -164,6 +171,87 @@ export const TrangLichDay: React.FC<TrangLichDayProps> = ({
       await taiDuLieu();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Không thể xóa lịch dạy.');
+    }
+  };
+
+  const moModalDieuChinh = (ca: any) => {
+    setCaDieuChinh(ca);
+    setGioBatDauTam(String(ca.gioBatDau || '07:30').slice(0, 5));
+    setGioKetThucTam(String(ca.gioKetThuc || '09:30').slice(0, 5));
+    setMaPhongTam(ca.maPhong || ca.lopHoc?.roomCode || '');
+  };
+
+  const handleLuuDieuChinhTrongNgay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!caDieuChinh) return;
+    if (gioBatDauTam >= gioKetThucTam) {
+      alert('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
+      return;
+    }
+
+    if (isMockMode) {
+      setDanhSachLich((prev) =>
+        prev.map((item) =>
+          item.id === caDieuChinh.id
+            ? {
+                ...item,
+                gioBatDauGoc: item.gioBatDauGoc || item.gioBatDau,
+                gioKetThucGoc: item.gioKetThucGoc || item.gioKetThuc,
+                maPhongGoc: item.maPhongGoc ?? item.maPhong,
+                gioBatDau: `${gioBatDauTam}:00`,
+                gioKetThuc: `${gioKetThucTam}:00`,
+                maPhong: maPhongTam.trim() || item.maPhong,
+                daDieuChinhHomNay: true,
+              }
+            : item,
+        ),
+      );
+      setCaDieuChinh(null);
+      return;
+    }
+
+    setDangLuuDieuChinh(true);
+    try {
+      await apiClient.patch(`/lich-day/${caDieuChinh.id}/dieu-chinh-trong-ngay`, {
+        gioBatDau: gioBatDauTam,
+        gioKetThuc: gioKetThucTam,
+        maPhong: maPhongTam.trim() || undefined,
+      });
+      setCaDieuChinh(null);
+      await taiDuLieu();
+    } catch (err: any) {
+      alert(
+        err?.response?.data?.message ||
+          'Không thể điều chỉnh giờ dạy hôm nay (kiểm tra trùng giờ).',
+      );
+    } finally {
+      setDangLuuDieuChinh(false);
+    }
+  };
+
+  const handleKhoiPhucGioGoc = async (ca: any) => {
+    if (isMockMode) {
+      setDanhSachLich((prev) =>
+        prev.map((item) =>
+          item.id === ca.id
+            ? {
+                ...item,
+                gioBatDau: item.gioBatDauGoc || item.gioBatDau,
+                gioKetThuc: item.gioKetThucGoc || item.gioKetThuc,
+                maPhong: item.maPhongGoc ?? item.maPhong,
+                daDieuChinhHomNay: false,
+              }
+            : item,
+        ),
+      );
+      return;
+    }
+
+    try {
+      await apiClient.delete(`/lich-day/${ca.id}/dieu-chinh-trong-ngay`);
+      await taiDuLieu();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Không thể khôi phục giờ gốc.');
     }
   };
 
@@ -281,11 +369,36 @@ export const TrangLichDay: React.FC<TrangLichDayProps> = ({
                           <p className="font-semibold text-slate-900">
                             {ca.lopHoc?.name || 'Lớp học phần'}
                           </p>
+                          {laHomNay && ca.daDieuChinhHomNay && (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                              Đã đổi giờ hôm nay
+                            </span>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-4 text-[13px] text-slate-600 tabular-nums">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock size={14} className="text-slate-400" />
-                            {String(ca.gioBatDau).slice(0, 5)} – {String(ca.gioKetThuc).slice(0, 5)}
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock
+                              size={14}
+                              className={
+                                laHomNay && ca.daDieuChinhHomNay
+                                  ? 'text-amber-500'
+                                  : 'text-slate-400'
+                              }
+                            />
+                            <span
+                              className={
+                                laHomNay && ca.daDieuChinhHomNay
+                                  ? 'font-semibold text-amber-700'
+                                  : ''
+                              }
+                            >
+                              {String(ca.gioBatDau).slice(0, 5)} – {String(ca.gioKetThuc).slice(0, 5)}
+                            </span>
+                            {laHomNay && ca.daDieuChinhHomNay && ca.gioBatDauGoc && ca.gioKetThucGoc && (
+                              <span className="text-xs text-slate-400 line-through">
+                                ({String(ca.gioBatDauGoc).slice(0, 5)} – {String(ca.gioKetThucGoc).slice(0, 5)})
+                              </span>
+                            )}
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <MapPin size={14} className="text-slate-400" />
@@ -295,7 +408,26 @@ export const TrangLichDay: React.FC<TrangLichDayProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {laHomNay && (
+                          <button
+                            type="button"
+                            onClick={() => moModalDieuChinh(ca)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[13px] font-semibold text-amber-800 transition-colors hover:bg-amber-100"
+                          >
+                            <Pencil size={13} /> Đổi giờ hôm nay
+                          </button>
+                        )}
+                        {laHomNay && ca.daDieuChinhHomNay && (
+                          <button
+                            type="button"
+                            onClick={() => handleKhoiPhucGioGoc(ca)}
+                            title="Khôi phục giờ cố định ban đầu"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-slate-600 transition-colors hover:bg-slate-50"
+                          >
+                            <RotateCcw size={13} /> Giờ gốc
+                          </button>
+                        )}
                         {onMoDiemDanh && (
                           <button
                             type="button"
@@ -443,6 +575,94 @@ export const TrangLichDay: React.FC<TrangLichDayProps> = ({
                 className="rounded-lg bg-[#0068ff] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0052cc] disabled:opacity-50"
               >
                 {dangLuu ? 'Đang lưu…' : 'Lưu lịch dạy'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal điều chỉnh thời gian lịch học chỉ trong ngày hôm nay */}
+      {caDieuChinh && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => !dangLuuDieuChinh && setCaDieuChinh(null)}
+        >
+          <form
+            onSubmit={handleLuuDieuChinhTrongNgay}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                Điều chỉnh giờ học hôm nay
+              </h2>
+              <p className="mt-1 text-sm font-medium text-slate-700">
+                {caDieuChinh.lopHoc?.code} · {caDieuChinh.lopHoc?.name}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
+              Chỉ áp dụng cho <strong>ngày hôm nay</strong> (UTC+7). Lịch dạy cố định hàng tuần của các tuần sau vẫn giữ nguyên
+              {caDieuChinh.gioBatDauGoc && caDieuChinh.gioKetThucGoc
+                ? ` (${String(caDieuChinh.gioBatDauGoc).slice(0, 5)} – ${String(caDieuChinh.gioKetThucGoc).slice(0, 5)}).`
+                : '.'}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[13px] font-medium text-slate-600">
+                  Giờ bắt đầu hôm nay *
+                </label>
+                <input
+                  required
+                  type="time"
+                  value={gioBatDauTam}
+                  onChange={(e) => setGioBatDauTam(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[13px] font-medium text-slate-600">
+                  Giờ kết thúc hôm nay *
+                </label>
+                <input
+                  required
+                  type="time"
+                  value={gioKetThucTam}
+                  onChange={(e) => setGioKetThucTam(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[13px] font-medium text-slate-600">
+                Phòng học hôm nay (tùy chọn)
+              </label>
+              <input
+                type="text"
+                placeholder="VD: B2.04"
+                value={maPhongTam}
+                onChange={(e) => setMaPhongTam(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={dangLuuDieuChinh}
+                onClick={() => setCaDieuChinh(null)}
+                className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={dangLuuDieuChinh}
+                className="rounded-lg bg-[#0068ff] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0052cc] disabled:opacity-50"
+              >
+                {dangLuuDieuChinh ? 'Đang lưu…' : 'Lưu cho hôm nay'}
               </button>
             </div>
           </form>

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, startTransition, useCallback, useEffect, useState } from 'react';
 import apiClient from './services/api';
 import {
   MOCK_CLASSROOMS,
@@ -14,12 +14,15 @@ import { HeaderLecturerLayout } from './components/header_lecturer_layout';
 import { FooterLecturerLayout } from './components/footer_lecturer_layout';
 import { BottomNavLecturerLayout } from './components/bottom_nav_lecturer_layout';
 
-const TrangDiemDanh = lazy(() =>
-  import('./pages/TrangDiemDanh').then((m) => ({ default: m.TrangDiemDanh })),
-);
-const TrangLopHoc = lazy(() =>
-  import('./pages/TrangLopHoc').then((m) => ({ default: m.TrangLopHoc })),
-);
+const loadTrangDiemDanh = () =>
+  import('./pages/TrangDiemDanh').then((m) => ({ default: m.TrangDiemDanh }));
+const loadTrangLopHoc = () =>
+  import('./pages/TrangLopHoc').then((m) => ({ default: m.TrangLopHoc }));
+const loadTrangDuyetDon = () =>
+  import('./pages/TrangDuyetDon').then((m) => ({ default: m.TrangDuyetDon }));
+
+const TrangDiemDanh = lazy(loadTrangDiemDanh);
+const TrangLopHoc = lazy(loadTrangLopHoc);
 const TrangHocVien = lazy(() =>
   import('./pages/TrangHocVien').then((m) => ({ default: m.TrangHocVien })),
 );
@@ -35,9 +38,7 @@ const TrangHocBu = lazy(() =>
 const TrangTruongKhoa = lazy(() =>
   import('./pages/TrangTruongKhoa').then((m) => ({ default: m.TrangTruongKhoa })),
 );
-const TrangDuyetDon = lazy(() =>
-  import('./pages/TrangDuyetDon').then((m) => ({ default: m.TrangDuyetDon })),
-);
+const TrangDuyetDon = lazy(loadTrangDuyetDon);
 const TrangCaNhan = lazy(() =>
   import('./pages/TrangCaNhan').then((m) => ({ default: m.TrangCaNhan })),
 );
@@ -48,6 +49,7 @@ const TAB_FALLBACK = (
 
 export function App() {
   const [moduleHienTai, setModuleHienTai] = useState<MaModule>('trang-chu');
+  const [daMoDiemDanh, setDaMoDiemDanh] = useState(false);
   const [sidebarThuGon, setSidebarThuGon] = useState(false);
   const [moDrawerMobile, setMoDrawerMobile] = useState(false);
   const [lecturer, setLecturer] = useState<any>(null);
@@ -102,10 +104,62 @@ export function App() {
     loginLecturer();
   }, [loginLecturer]);
 
+  // Preload 3 phân hệ hay dùng nhất khi trình duyệt rảnh
+  useEffect(() => {
+    if (loggedOut) return;
+    const preloadCorePages = () => {
+      loadTrangDiemDanh();
+      loadTrangLopHoc();
+      loadTrangDuyetDon();
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(preloadCorePages, {
+        timeout: 2500,
+      });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timer = globalThis.setTimeout(preloadCorePages, 1000);
+    return () => globalThis.clearTimeout(timer);
+  }, [loggedOut]);
+
+  const handleChonModule = useCallback((ma: MaModule) => {
+    startTransition(() => {
+      setModuleHienTai(ma);
+      if (ma === 'diem-danh') {
+        setDaMoDiemDanh(true);
+      }
+    });
+  }, []);
+
+  const handleToggleThuGon = useCallback(() => {
+    setSidebarThuGon((prev) => !prev);
+  }, []);
+
+  const handleMoDrawerMobile = useCallback(() => {
+    setMoDrawerMobile(true);
+  }, []);
+
+  const handleDongDrawerMobile = useCallback(() => {
+    setMoDrawerMobile(false);
+  }, []);
+
+  const handleQuayLaiTrangChu = useCallback(() => {
+    handleChonModule('trang-chu');
+  }, [handleChonModule]);
+
+  const handleMoDiemDanh = useCallback(() => {
+    handleChonModule('diem-danh');
+  }, [handleChonModule]);
+
+  const handleMoHoSo = useCallback(() => {
+    handleChonModule('ca-nhan');
+  }, [handleChonModule]);
+
   const handleLogout = useCallback(() => {
     localStorage.removeItem('lecturer_token');
     setLecturer(null);
     setModuleHienTai('trang-chu');
+    setDaMoDiemDanh(false);
     setMoDrawerMobile(false);
     setLoggedOut(true);
   }, []);
@@ -149,9 +203,9 @@ export function App() {
         thuGon={sidebarThuGon}
         moTrenMobile={moDrawerMobile}
         tenTruong={lecturer?.schoolName}
-        onChonModule={setModuleHienTai}
-        onToggleThuGon={() => setSidebarThuGon((prev) => !prev)}
-        onDongMobile={() => setMoDrawerMobile(false)}
+        onChonModule={handleChonModule}
+        onToggleThuGon={handleToggleThuGon}
+        onDongMobile={handleDongDrawerMobile}
         onDangXuat={handleLogout}
       />
 
@@ -173,8 +227,8 @@ export function App() {
           truongLocId={truongLocId}
           donChoDuyet={donChoDuyetHeader}
           onDoiTruongLoc={setTruongLocId}
-          onMoMenuMobile={() => setMoDrawerMobile(true)}
-          onChonModule={setModuleHienTai}
+          onMoMenuMobile={handleMoDrawerMobile}
+          onChonModule={handleChonModule}
         />
 
         {/* 2. BODY */}
@@ -185,11 +239,17 @@ export function App() {
                 isMockMode={isMockMode}
                 tenGiangVien={lecturerName}
                 tenTruong={lecturer?.schoolName}
-                onChonModule={setModuleHienTai}
+                onChonModule={handleChonModule}
               />
             )}
-            {moduleHienTai === 'diem-danh' && (
-              <TrangDiemDanh isMockMode={isMockMode} truongLocId={truongLocId} />
+            {(daMoDiemDanh || moduleHienTai === 'diem-danh') && (
+              <div className={moduleHienTai === 'diem-danh' ? '' : 'hidden'}>
+                <TrangDiemDanh
+                  isMockMode={isMockMode}
+                  truongLocId={truongLocId}
+                  isVisible={moduleHienTai === 'diem-danh'}
+                />
+              </div>
             )}
             {moduleHienTai === 'lop-hoc' && (
               <TrangLopHoc isMockMode={isMockMode} truongLocId={truongLocId} />
@@ -197,33 +257,33 @@ export function App() {
             {moduleHienTai === 'hoc-vien' && (
               <TrangHocVien
                 isMockMode={isMockMode}
-                onQuayLai={() => setModuleHienTai('trang-chu')}
+                onQuayLai={handleQuayLaiTrangChu}
               />
             )}
             {moduleHienTai === 'co-so' && (
               <TrangCoSoDayHoc
                 isMockMode={isMockMode}
-                onQuayLai={() => setModuleHienTai('trang-chu')}
+                onQuayLai={handleQuayLaiTrangChu}
               />
             )}
             {moduleHienTai === 'lich-day' && (
               <TrangLichDay
                 isMockMode={isMockMode}
-                onMoDiemDanh={() => setModuleHienTai('diem-danh')}
+                onMoDiemDanh={handleMoDiemDanh}
               />
             )}
             {moduleHienTai === 'hoc-bu' && (
               <TrangHocBu
                 isMockMode={isMockMode}
-                onMoDiemDanh={() => setModuleHienTai('diem-danh')}
+                onMoDiemDanh={handleMoDiemDanh}
               />
             )}
             {moduleHienTai === 'truong-khoa' && (
               <TrangTruongKhoa
                 isMockMode={isMockMode}
                 lecturer={lecturer || MOCK_LECTURER}
-                onQuayLai={() => setModuleHienTai('trang-chu')}
-                onMoHoSo={() => setModuleHienTai('ca-nhan')}
+                onQuayLai={handleQuayLaiTrangChu}
+                onMoHoSo={handleMoHoSo}
               />
             )}
             {moduleHienTai === 'don-phep' && <TrangDuyetDon isMockMode={isMockMode} />}
@@ -231,8 +291,8 @@ export function App() {
               <TrangCaNhan
                 lecturer={lecturer || MOCK_LECTURER}
                 isMockMode={isMockMode}
-                onUpdated={(updated) => setLecturer(updated)}
-                onBack={() => setModuleHienTai('trang-chu')}
+                onUpdated={setLecturer}
+                onBack={handleQuayLaiTrangChu}
                 onLogout={handleLogout}
               />
             )}
@@ -243,14 +303,14 @@ export function App() {
         <FooterLecturerLayout
           tenTruong={lecturer?.schoolName}
           isMockMode={isMockMode}
-          onChonModule={setModuleHienTai}
+          onChonModule={handleChonModule}
         />
       </div>
 
       {/* Bottom Navigation giữ riêng cho Mobile */}
       <BottomNavLecturerLayout
         moduleHienTai={moduleHienTai}
-        onChonModule={setModuleHienTai}
+        onChonModule={handleChonModule}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   KeyRound,
@@ -54,35 +54,43 @@ export const TrangHocVien: React.FC<TrangHocVienProps> = ({
   const [suaSdt, setSuaSdt] = useState('');
   const [dangLuuSua, setDangLuuSua] = useState(false);
 
-  const taiDuLieu = async () => {
+  // Tải danh sách lớp 1 lần khi mount / đổi chế độ mock (không fetch lại mỗi lần đổi bộ lọc học viên)
+  useEffect(() => {
     if (isMockMode) {
       setDanhSachLop(MOCK_CLASSROOMS);
-      setLopChon(MOCK_CLASSROOMS[0]?.id || '');
+      setLopChon((prev) => prev || MOCK_CLASSROOMS[0]?.id || '');
       return;
     }
+    apiClient
+      .get('/classrooms')
+      .then((lopRes) => {
+        const dsLop = lopRes.data.data || [];
+        setDanhSachLop(dsLop);
+        if (dsLop.length > 0) {
+          setLopChon((prev) => prev || dsLop[0].id);
+        }
+      })
+      .catch(() => {});
+  }, [isMockMode]);
+
+  const taiDanhSachHocVien = useCallback(async () => {
+    if (isMockMode) return;
     try {
-      const [lopRes, hvRes] = await Promise.all([
-        apiClient.get('/classrooms'),
-        apiClient.get('/hoc-vien', {
-          params: {
-            lopHocId: lopLoc || undefined,
-            daLienKet: lienKetLoc || undefined,
-            tuKhoa: tuKhoa.trim() || undefined,
-          },
-        }),
-      ]);
-      const dsLop = lopRes.data.data || [];
-      setDanhSachLop(dsLop);
-      if (dsLop.length > 0 && !lopChon) setLopChon(dsLop[0].id);
+      const hvRes = await apiClient.get('/hoc-vien', {
+        params: {
+          lopHocId: lopLoc || undefined,
+          daLienKet: lienKetLoc || undefined,
+        },
+      });
       setDanhSachHocVien(hvRes.data.data || []);
     } catch {
       setDanhSachHocVien([]);
     }
-  };
+  }, [isMockMode, lopLoc, lienKetLoc]);
 
   useEffect(() => {
-    taiDuLieu();
-  }, [isMockMode, lopLoc, lienKetLoc]);
+    taiDanhSachHocVien();
+  }, [taiDanhSachHocVien]);
 
   const xuLyThemHocVien = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,7 +106,7 @@ export const TrangHocVien: React.FC<TrangHocVienProps> = ({
       setHoTen('');
       setSoDienThoai('');
       setHienFormThem(false);
-      await taiDuLieu();
+      await taiDanhSachHocVien();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Không thể thêm học viên.');
     }
@@ -124,7 +132,7 @@ export const TrangHocVien: React.FC<TrangHocVienProps> = ({
         soDienThoai: suaSdt.trim(),
       });
       setDangSua(null);
-      await taiDuLieu();
+      await taiDanhSachHocVien();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Không thể cập nhật thông tin học viên.');
     } finally {
@@ -134,28 +142,31 @@ export const TrangHocVien: React.FC<TrangHocVienProps> = ({
 
   const xuLyXoaGhiDanh = async (ghiDanhId: string) => {
     await apiClient.delete(`/hoc-vien/ghi-danh/${ghiDanhId}`);
-    await taiDuLieu();
+    await taiDanhSachHocVien();
   };
 
   const xuLyMoKhoaThietBi = async (sinhVienId: string) => {
     try {
       await apiClient.patch(`/auth/admin/unlock-student/${sinhVienId}`);
       alert('Đã mở khóa thiết bị Zalo. Sinh viên có thể đăng nhập máy mới.');
-      await taiDuLieu();
+      await taiDanhSachHocVien();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Mở khóa thiết bị thất bại.');
     }
   };
 
-  const ketQuaLoc = danhSachHocVien.filter((hv) => {
-    const q = tuKhoa.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      hv.maSinhVien.toLowerCase().includes(q) ||
-      hv.hoTen.toLowerCase().includes(q) ||
-      (hv.soDienThoai || '').toLowerCase().includes(q)
+  const deferredTuKhoa = useDeferredValue(tuKhoa);
+
+  const ketQuaLoc = useMemo(() => {
+    const q = deferredTuKhoa.trim().toLowerCase();
+    if (!q) return danhSachHocVien;
+    return danhSachHocVien.filter(
+      (hv) =>
+        hv.maSinhVien.toLowerCase().includes(q) ||
+        hv.hoTen.toLowerCase().includes(q) ||
+        (hv.soDienThoai || '').toLowerCase().includes(q),
     );
-  });
+  }, [danhSachHocVien, deferredTuKhoa]);
 
   return (
     <div className="space-y-6">

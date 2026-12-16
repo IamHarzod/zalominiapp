@@ -84,7 +84,15 @@ const DANH_SACH_CHUC_NANG: Array<{
   },
 ];
 
-export const OverviewLecturerDashboard: React.FC<OverviewLecturerDashboardProps> = ({
+const VN_DATE_FORMATTER = new Intl.DateTimeFormat('vi-VN', {
+  weekday: 'long',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
+
+export const OverviewLecturerDashboard: React.FC<OverviewLecturerDashboardProps> = React.memo(({
   isMockMode,
   tenTruong,
   onChonModule,
@@ -128,13 +136,7 @@ export const OverviewLecturerDashboard: React.FC<OverviewLecturerDashboardProps>
 
   const ngayHienTaiText = useMemo(() => {
     try {
-      return new Intl.DateTimeFormat('vi-VN', {
-        weekday: 'long',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        timeZone: 'Asia/Ho_Chi_Minh',
-      }).format(new Date());
+      return VN_DATE_FORMATTER.format(new Date());
     } catch {
       return '';
     }
@@ -547,4 +549,4 @@ export const OverviewLecturerDashboard: React.FC<OverviewLecturerDashboardProps>
       </div>
     </div>
   );
-};
+});

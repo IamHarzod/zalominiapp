@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 
 export interface DropdownOption {
@@ -18,7 +18,7 @@ interface SearchableSelectDropdownProps {
   onChange: (value: string) => void;
 }
 
-export const SearchableSelectDropdown: React.FC<SearchableSelectDropdownProps> = ({
+export const SearchableSelectDropdown: React.FC<SearchableSelectDropdownProps> = React.memo(({
   id,
   value,
   options,
@@ -30,6 +30,7 @@ export const SearchableSelectDropdown: React.FC<SearchableSelectDropdownProps> =
 }) => {
   const [open, setOpen] = useState(false);
   const [keyword, setKeyword] = useState('');
+  const deferredKeyword = useDeferredValue(keyword);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -60,14 +61,14 @@ export const SearchableSelectDropdown: React.FC<SearchableSelectDropdownProps> =
   );
 
   const filtered = useMemo(() => {
-    const q = keyword.trim().toLowerCase();
+    const q = deferredKeyword.trim().toLowerCase();
     if (!q) return options;
     return options.filter(
       (o) =>
         o.label.toLowerCase().includes(q) ||
         (o.subLabel || '').toLowerCase().includes(q),
     );
-  }, [options, keyword]);
+  }, [options, deferredKeyword]);
 
   const handleSelect = (val: string) => {
     onChange(val);
@@ -139,6 +140,10 @@ export const SearchableSelectDropdown: React.FC<SearchableSelectDropdownProps> =
                     key={opt.value}
                     type="button"
                     onClick={() => handleSelect(opt.value)}
+                    style={{
+                      contentVisibility: 'auto',
+                      containIntrinsicSize: '0 40px',
+                    }}
                     className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-slate-50 ${
                       isSelected ? 'bg-[#0068ff]/[0.06]' : ''
                     }`}
@@ -171,4 +176,4 @@ export const SearchableSelectDropdown: React.FC<SearchableSelectDropdownProps> =
       )}
     </div>
   );
-};
+});
