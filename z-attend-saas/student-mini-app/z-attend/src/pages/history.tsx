@@ -1,32 +1,73 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Box, Header, Icon, Page, Text } from 'zmp-ui';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Box, Button, Header, Icon, Page, Text } from 'zmp-ui';
 import { useAtom } from 'jotai';
 import { myClassesAtom } from '@/state/auth.state';
 import apiService from '@/services/api.service';
 import { SearchableSelectSheet } from '@/components/searchable-select-sheet';
 
 const dateFormatter = new Intl.DateTimeFormat('vi-VN');
+const numberFormatter = new Intl.NumberFormat('vi-VN');
+
+function formatDateSafe(value?: string | null): string {
+  if (!value) return 'Chưa có thời gian';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Chưa có thời gian';
+  return dateFormatter.format(date);
+}
+
+function getInitialClassFilter(): string {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('classId') || 'ALL';
+  } catch {
+    return 'ALL';
+  }
+}
 
 export default function HistoryPage() {
-  const [selectedClass, setSelectedClass] = useState('ALL');
+  const [selectedClass, setSelectedClass] = useState(getInitialClassFilter);
   const [records, setRecords] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [classes, setClasses] = useAtom(myClassesAtom);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [histRes, clsRes] = await Promise.all([
-          apiService.get('/attendance/my-history'),
-          apiService.get('/attendance/my-classes'),
-        ]);
-        setRecords(histRes.data.data || []);
-        setClasses(clsRes.data.data || []);
-      } catch {
-        // Fallback nếu chưa kết nối backend
+  const handleSelectClass = (nextClassId: string) => {
+    setSelectedClass(nextClassId);
+    try {
+      const url = new URL(window.location.href);
+      if (nextClassId === 'ALL') {
+        url.searchParams.delete('classId');
+      } else {
+        url.searchParams.set('classId', nextClassId);
       }
-    };
+      window.history.replaceState(null, '', url.toString());
+    } catch {
+      // Ignore in restricted WebView environments
+    }
+  };
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [histRes, clsRes] = await Promise.all([
+        apiService.get('/attendance/my-history'),
+        apiService.get('/attendance/my-classes'),
+      ]);
+      setRecords(histRes.data.data || []);
+      setClasses(clsRes.data.data || []);
+    } catch {
+      setLoadError(
+        'Không thể tải lịch sử chuyên cần. Vui lòng kiểm tra kết nối mạng và thử lại.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [setClasses]);
+
+  useEffect(() => {
     fetchData();
-  }, []);
+  }, [fetchData]);
 
   const {
     filteredRecords,
@@ -72,6 +113,18 @@ export default function HistoryPage() {
     [classes, selectedClass],
   );
 
+  const classFilterOptions = useMemo(
+    () => [
+      { value: 'ALL', label: 'Tất cả môn học' },
+      ...classes.map((c) => ({
+        value: c.id,
+        label: c.name,
+        subLabel: c.code,
+      })),
+    ],
+    [classes],
+  );
+
   const getRiskBadge = (level: string) => {
     if (level === 'CRITICAL') {
       return (
@@ -105,7 +158,7 @@ export default function HistoryPage() {
   };
 
   return (
-    <Page className="bg-[#f8fafc] pb-24">
+    <Page className="bg-[#f8fafc] pb-28">
       <Header
         title="Lịch sử chuyên cần"
         showBackIcon={false}
@@ -114,7 +167,10 @@ export default function HistoryPage() {
 
       <Box
         className="space-y-4"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 52px)' }}
+        style={{
+          paddingTop:
+            'calc(var(--zaui-safe-area-inset-top, env(safe-area-inset-top, 0px)) + 52px)',
+        }}
       >
         {/* Bảng tổng quan chuyên cần full-bleed với thanh tiến độ đa đoạn */}
         <Box className="border-b border-slate-200 bg-white px-4 py-5">
@@ -181,15 +237,8 @@ export default function HistoryPage() {
             label="Lọc theo môn học"
             placeholder="Chọn môn học…"
             value={selectedClass}
-          options={[
-            { value: 'ALL', label: 'Tất cả môn học' },
-            ...classes.map((c) => ({
-              value: c.id,
-              label: c.name,
-              subLabel: c.code,
-            })),
-          ]}
-          onChange={(val) => setSelectedClass(val)}
+            options={classFilterOptions}
+            onChange={(val) => handleSelectClass(val)}
           />
         </Box>
 
@@ -198,13 +247,36 @@ export default function HistoryPage() {
           <Box className="mb-2 px-4">
             <Text.Title
               size="small"
-              className="font-semibold tracking-[-0.01em] text-slate-900"
+              className="tabular-nums font-semibold tracking-[-0.01em] text-slate-900"
             >
               Nhật ký điểm danh ({filteredRecords.length})
             </Text.Title>
           </Box>
 
-          {filteredRecords.length === 0 ? (
+          {loading ? (
+            <Box
+              aria-live="polite"
+              className="border-y border-slate-200 bg-white px-4 py-8 text-center"
+            >
+              <Text className="text-sm text-slate-500">
+                Đang tải lịch sử chuyên cần…
+              </Text>
+            </Box>
+          ) : loadError ? (
+            <Box
+              role="alert"
+              className="border-y border-slate-200 bg-white px-4 py-8 text-center"
+            >
+              <Text className="text-sm text-rose-600">{loadError}</Text>
+              <Button
+                size="small"
+                onClick={fetchData}
+                className="zattend-pressable mt-3 rounded-lg bg-[#0068ff] font-medium text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
+              >
+                Thử lại
+              </Button>
+            </Box>
+          ) : filteredRecords.length === 0 ? (
             <Box className="border-y border-slate-200 bg-white px-4 py-8 text-center">
               <Text className="text-sm text-slate-500">
                 Chưa có bản ghi điểm danh nào cho lựa chọn này.
@@ -216,7 +288,14 @@ export default function HistoryPage() {
               className="zattend-tab-enter divide-y divide-slate-100 border-y border-slate-200 bg-white"
             >
               {filteredRecords.map((item) => (
-                <Box key={item.id} className="px-4 py-3.5">
+                <Box
+                  key={item.id}
+                  className="px-4 py-3.5"
+                  style={{
+                    contentVisibility: 'auto',
+                    containIntrinsicSize: '0 76px',
+                  }}
+                >
                   <Box className="flex items-start justify-between gap-2">
                     <Box className="flex min-w-0 flex-1 items-start gap-2.5">
                       <span
@@ -237,19 +316,19 @@ export default function HistoryPage() {
                             'Môn học'}
                         </Text>
                         <Box className="tabular-nums mt-0.5 flex flex-wrap items-center gap-x-3 text-[13px] text-slate-500">
-                          <span>Buổi {item.session?.sessionNumber}</span>
-                          <span>
-                            {dateFormatter.format(new Date(item.checkinTime))}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Icon
-                              icon="zi-location"
-                              size={12}
-                              aria-hidden="true"
-                              className="text-slate-400"
-                            />
-                            {item.distanceMeters}m
-                          </span>
+                          <span>Buổi {item.session?.sessionNumber ?? '—'}</span>
+                          <span>{formatDateSafe(item.checkinTime)}</span>
+                          {typeof item.distanceMeters === 'number' && (
+                            <span className="inline-flex items-center gap-1">
+                              <Icon
+                                icon="zi-location"
+                                size={12}
+                                aria-hidden="true"
+                                className="text-slate-400"
+                              />
+                              {numberFormatter.format(item.distanceMeters)}&nbsp;m
+                            </span>
+                          )}
                         </Box>
                       </Box>
                     </Box>

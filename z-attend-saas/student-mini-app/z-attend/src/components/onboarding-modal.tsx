@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Input, Modal, Text, useSnackbar } from 'zmp-ui';
-import { useAtom } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
 import {
   accessTokenAtom,
   tempTokenAtom,
@@ -12,6 +12,17 @@ import {
   getZaloPhoneTokenSafe,
 } from '@/services/zalo.service';
 import { SearchableSelectSheet } from './searchable-select-sheet';
+
+const FALLBACK_SCHOOL_OPTIONS = [
+  {
+    value: 'Trường Đại học Công nghệ Thông tin (UIT)',
+    label: 'ĐH Công nghệ Thông tin (UIT)',
+  },
+  {
+    value: 'Trường Đại học Bách Khoa (HCMUT)',
+    label: 'ĐH Bách Khoa (HCMUT)',
+  },
+];
 
 interface OnboardingModalProps {
   visible: boolean;
@@ -34,9 +45,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [fullName, setFullName] = useState(defaultName);
   const [loading, setLoading] = useState(false);
 
-  const [tempToken] = useAtom(tempTokenAtom);
-  const [, setAccessToken] = useAtom(accessTokenAtom);
-  const [, setUser] = useAtom(userAtom);
+  const tempToken = useAtomValue(tempTokenAtom);
+  const setAccessToken = useSetAtom(accessTokenAtom);
+  const setUser = useSetAtom(userAtom);
   const { openSnackbar } = useSnackbar();
 
   useEffect(() => {
@@ -59,8 +70,31 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       });
   }, [visible]);
 
-  const danhSachKhoa =
-    danhSachTruong.find((t) => t.id === truongHocId)?.danhSachKhoa || [];
+  const danhSachKhoa = useMemo(
+    () =>
+      danhSachTruong.find((t) => t.id === truongHocId)?.danhSachKhoa || [],
+    [danhSachTruong, truongHocId],
+  );
+
+  const truongOptions = useMemo(
+    () =>
+      danhSachTruong.map((t) => ({
+        value: t.id,
+        label: t.tenTruong,
+        subLabel: t.maTruong,
+      })),
+    [danhSachTruong],
+  );
+
+  const khoaOptions = useMemo(
+    () =>
+      danhSachKhoa.map((k: any) => ({
+        value: k.id,
+        label: k.tenKhoa,
+        subLabel: k.maKhoa,
+      })),
+    [danhSachKhoa],
+  );
 
   useEffect(() => {
     if (defaultName && !fullName) {
@@ -147,11 +181,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               label="Trường đang theo học"
               placeholder="Chọn trường đại học…"
               value={truongHocId}
-              options={danhSachTruong.map((t) => ({
-                value: t.id,
-                label: t.tenTruong,
-                subLabel: t.maTruong,
-              }))}
+              options={truongOptions}
               onChange={(id) => {
                 setTruongHocId(id);
                 const truong = danhSachTruong.find((t) => t.id === id);
@@ -166,16 +196,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               label="Trường đang theo học"
               placeholder="Chọn trường đại học…"
               value={schoolName}
-              options={[
-                {
-                  value: 'Trường Đại học Công nghệ Thông tin (UIT)',
-                  label: 'ĐH Công nghệ Thông tin (UIT)',
-                },
-                {
-                  value: 'Trường Đại học Bách Khoa (HCMUT)',
-                  label: 'ĐH Bách Khoa (HCMUT)',
-                },
-              ]}
+              options={FALLBACK_SCHOOL_OPTIONS}
               onChange={(val) => setSchoolName(val)}
             />
           )}
@@ -187,11 +208,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               label="Khoa / Ngành học"
               placeholder="Chọn khoa / ngành…"
               value={khoaBoMonId}
-              options={danhSachKhoa.map((k: any) => ({
-                value: k.id,
-                label: k.tenKhoa,
-                subLabel: k.maKhoa,
-              }))}
+              options={khoaOptions}
               onChange={(val) => setKhoaBoMonId(val)}
             />
           </Box>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -15,6 +15,31 @@ import { myClassesAtom } from '@/state/auth.state';
 import apiService from '@/services/api.service';
 import { SearchableSelectSheet } from '@/components/searchable-select-sheet';
 
+const leaveDateFormatter = new Intl.DateTimeFormat('vi-VN');
+
+function formatLeaveDateDisplay(value?: string | null): string {
+  if (!value) return 'Chưa rõ ngày';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return leaveDateFormatter.format(parsed);
+}
+
+function formatLocalIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getInitialSegment(): 'create' | 'list' {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('tab') === 'list' ? 'list' : 'create';
+  } catch {
+    return 'create';
+  }
+}
+
 export default function LeaveRequestPage() {
   const [classes, setClasses] = useAtom(myClassesAtom);
   const [classId, setClassId] = useState(classes[0]?.id || '');
@@ -22,18 +47,54 @@ export default function LeaveRequestPage() {
   const [reasonText, setReasonText] = useState('');
   const [evidenceImage, setEvidenceImage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loadingList, setLoadingList] = useState(true);
   const [requests, setRequests] = useState<any[]>([]);
-  const [activeSegment, setActiveSegment] = useState<'create' | 'list'>('create');
+  const [activeSegment, setActiveSegment] = useState<'create' | 'list'>(
+    getInitialSegment,
+  );
   const [formErrors, setFormErrors] = useState<{
     classId?: string;
     reasonText?: string;
     evidenceImage?: string;
   }>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const classBoxRef = useRef<HTMLDivElement | null>(null);
+  const reasonBoxRef = useRef<HTMLDivElement | null>(null);
+  const evidenceBoxRef = useRef<HTMLDivElement | null>(null);
+  const createTabRef = useRef<HTMLButtonElement | null>(null);
+  const listTabRef = useRef<HTMLButtonElement | null>(null);
 
   const { openSnackbar } = useSnackbar();
 
+  const handleSegmentChange = (next: 'create' | 'list') => {
+    setActiveSegment(next);
+    try {
+      const url = new URL(window.location.href);
+      if (next === 'create') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', next);
+      }
+      window.history.replaceState(null, '', url.toString());
+    } catch {
+      // Ignore in restricted WebView
+    }
+  };
+
+  const hasUnsavedDraft = Boolean(reasonText.trim() || evidenceImage);
+
+  useEffect(() => {
+    if (!hasUnsavedDraft) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedDraft]);
+
   const fetchInitData = async () => {
+    setLoadingList(true);
     try {
       const [clsRes, reqRes] = await Promise.all([
         apiService.get('/attendance/my-classes'),
@@ -47,6 +108,8 @@ export default function LeaveRequestPage() {
       setRequests(reqRes.data.data || []);
     } catch {
       // Ignore if offline
+    } finally {
+      setLoadingList(false);
     }
   };
 
@@ -126,6 +189,14 @@ export default function LeaveRequestPage() {
 
     if (Object.keys(nextErrors).length > 0) {
       setFormErrors(nextErrors);
+      const firstErrorContainer = nextErrors.classId
+        ? classBoxRef.current
+        : nextErrors.reasonText
+          ? reasonBoxRef.current
+          : evidenceBoxRef.current;
+      firstErrorContainer
+        ?.querySelector<HTMLElement>('button, textarea, input')
+        ?.focus();
       openSnackbar({
         text: 'Vui lòng điền đầy đủ thông tin còn thiếu.',
         type: 'warning',
@@ -137,7 +208,7 @@ export default function LeaveRequestPage() {
 
     setSubmitting(true);
     try {
-      const formattedDate = leaveDate.toISOString().split('T')[0];
+      const formattedDate = formatLocalIsoDate(leaveDate);
       await apiService.post('/leave-requests', {
         classId,
         leave_date: formattedDate,
@@ -148,7 +219,7 @@ export default function LeaveRequestPage() {
       setReasonText('');
       setEvidenceImage(null);
       await fetchInitData();
-      setActiveSegment('list');
+      handleSegmentChange('list');
       openSnackbar({
         text: 'Đã gửi đơn! Gemini AI đã thẩm định xong minh chứng.',
         type: 'success',
@@ -156,13 +227,25 @@ export default function LeaveRequestPage() {
       });
     } catch (error: any) {
       openSnackbar({
-        text: error?.response?.data?.message || 'Lỗi gửi đơn xin nghỉ.',
+        text:
+          error?.response?.data?.message ||
+          'Không thể gửi đơn xin nghỉ. Vui lòng kiểm tra kết nối mạng và thử lại.',
         type: 'error',
       });
     } finally {
       setSubmitting(false);
     }
   };
+
+  const classOptions = useMemo(
+    () =>
+      classes.map((c) => ({
+        value: c.id,
+        label: c.name,
+        subLabel: c.code,
+      })),
+    [classes],
+  );
 
   const getLeaveStatusLabel = (status: string) => {
     if (status === 'APPROVED') return 'Đã duyệt';
@@ -171,7 +254,7 @@ export default function LeaveRequestPage() {
   };
 
   return (
-    <Page className="bg-[#f8fafc] pb-24">
+    <Page className="bg-[#f8fafc] pb-28">
       <Header
         title="Đơn xin nghỉ phép"
         showBackIcon={false}
@@ -189,6 +272,14 @@ export default function LeaveRequestPage() {
           <Box
             role="tablist"
             aria-label="Chế độ đơn xin nghỉ phép"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                const next = activeSegment === 'create' ? 'list' : 'create';
+                handleSegmentChange(next);
+                (next === 'create' ? createTabRef : listTabRef).current?.focus();
+              }
+            }}
             className="relative grid grid-cols-2 rounded-xl bg-slate-100 p-1"
           >
             <span
@@ -202,10 +293,14 @@ export default function LeaveRequestPage() {
               }}
             />
             <button
+              ref={createTabRef}
+              id="leave-tab-create"
               type="button"
               role="tab"
               aria-selected={activeSegment === 'create'}
-              onClick={() => setActiveSegment('create')}
+              aria-controls="leave-panel-create"
+              tabIndex={activeSegment === 'create' ? 0 : -1}
+              onClick={() => handleSegmentChange('create')}
               className={`relative z-10 rounded-lg py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] ${activeSegment === 'create'
                 ? 'text-[#0068ff]'
                 : 'text-slate-600 hover:text-slate-900'
@@ -214,10 +309,14 @@ export default function LeaveRequestPage() {
               Tạo đơn mới
             </button>
             <button
+              ref={listTabRef}
+              id="leave-tab-list"
               type="button"
               role="tab"
               aria-selected={activeSegment === 'list'}
-              onClick={() => setActiveSegment('list')}
+              aria-controls="leave-panel-list"
+              tabIndex={activeSegment === 'list' ? 0 : -1}
+              onClick={() => handleSegmentChange('list')}
               className={`tabular-nums relative z-10 rounded-lg py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] ${activeSegment === 'list'
                 ? 'text-[#0068ff]'
                 : 'text-slate-600 hover:text-slate-900'
@@ -231,19 +330,17 @@ export default function LeaveRequestPage() {
         {activeSegment === 'create' ? (
           <Box
             key="segment-create"
+            id="leave-panel-create"
             role="tabpanel"
+            aria-labelledby="leave-tab-create"
             className="zattend-tab-enter mt-4 space-y-4 border-y border-slate-200 bg-white p-4"
           >
-            <Box>
+            <div ref={classBoxRef}>
                 <SearchableSelectSheet
                 label="Môn học xin nghỉ"
                 placeholder="Chọn môn học…"
                 value={classId}
-                options={classes.map((c) => ({
-                  value: c.id,
-                  label: c.name,
-                  subLabel: c.code,
-                }))}
+                options={classOptions}
                 onChange={(val) => {
                   setClassId(val);
                   setFormErrors((prev) => ({ ...prev, classId: undefined }));
@@ -254,7 +351,7 @@ export default function LeaveRequestPage() {
                   {formErrors.classId}
                 </Text>
               )}
-            </Box>
+            </div>
 
             <DatePicker
               label="Ngày xin nghỉ"
@@ -265,10 +362,12 @@ export default function LeaveRequestPage() {
               dateFormat="dd/mm/yyyy"
             />
 
-            <Box>
+            <div ref={reasonBoxRef}>
               <Input.TextArea
                 label="Lý do chi tiết"
                 name="reasonText"
+                autoComplete="off"
+                aria-invalid={Boolean(formErrors.reasonText)}
                 placeholder="Ví dụ: Em bị sốt siêu vi, có giấy khám bệnh của bệnh viện…"
                 value={reasonText}
                 onChange={(e) => {
@@ -288,9 +387,9 @@ export default function LeaveRequestPage() {
                   {formErrors.reasonText}
                 </Text>
               )}
-            </Box>
+            </div>
 
-            <Box>
+            <div ref={evidenceBoxRef}>
               <label
                 htmlFor="leave-evidence-upload"
                 className="mb-2 block text-[13px] font-medium text-slate-700"
@@ -351,7 +450,7 @@ export default function LeaveRequestPage() {
                   {formErrors.evidenceImage}
                 </Text>
               )}
-            </Box>
+            </div>
 
             <Button
               fullWidth
@@ -360,23 +459,34 @@ export default function LeaveRequestPage() {
               onClick={handleSubmit}
               className="zattend-pressable h-12 rounded-xl bg-[#0068ff] text-sm font-semibold text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
             >
-              Gửi đơn xin nghỉ
+              {submitting ? 'Đang gửi đơn…' : 'Gửi đơn xin nghỉ'}
             </Button>
           </Box>
         ) : (
           <Box
             key="segment-list"
+            id="leave-panel-list"
             role="tabpanel"
+            aria-labelledby="leave-tab-list"
             className="zattend-tab-enter mt-4"
           >
-            {requests.length === 0 ? (
+            {loadingList ? (
+              <Box
+                aria-live="polite"
+                className="border-y border-slate-200 bg-white px-4 py-10 text-center"
+              >
+                <Text className="text-sm text-slate-500">
+                  Đang tải danh sách đơn xin nghỉ…
+                </Text>
+              </Box>
+            ) : requests.length === 0 ? (
               <Box className="border-y border-slate-200 bg-white px-4 py-10 text-center">
                 <Text className="text-sm text-slate-500">
                   Bạn chưa gửi đơn xin nghỉ phép nào.
                 </Text>
                 <Button
                   size="small"
-                  onClick={() => setActiveSegment('create')}
+                  onClick={() => handleSegmentChange('create')}
                   className="zattend-pressable mt-3 rounded-lg bg-[#0068ff] font-medium text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
                 >
                   Tạo đơn đầu tiên
@@ -385,7 +495,14 @@ export default function LeaveRequestPage() {
             ) : (
               <Box className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
                 {requests.map((req) => (
-                  <Box key={req.id} className="px-4 py-3.5">
+                  <Box
+                    key={req.id}
+                    className="px-4 py-3.5"
+                    style={{
+                      contentVisibility: 'auto',
+                      containIntrinsicSize: '0 92px',
+                    }}
+                  >
                     <Box className="flex items-start justify-between gap-2">
                       <span
                         aria-hidden="true"
@@ -403,7 +520,10 @@ export default function LeaveRequestPage() {
                             'Môn học'}
                         </Text>
                         <Text className="tabular-nums mt-0.5 text-[13px] text-slate-500">
-                          Ngày nghỉ: {req.targetDate || req.leaveDate}
+                          Ngày nghỉ:{' '}
+                          {formatLeaveDateDisplay(
+                            req.targetDate || req.leaveDate,
+                          )}
                         </Text>
                         <Text className="mt-1.5 break-words text-[13px] leading-relaxed text-slate-600">
                           {req.reason || req.reasonText}

@@ -70,9 +70,14 @@ export default function ClassesPage() {
     setLoading(true);
     try {
       const params = hoSoId ? { hoSoId } : undefined;
-      const [resMy, resAvail] = await Promise.all([
+      const [resMy, resAvail, resAllMy] = await Promise.all([
         apiService.get('/attendance/my-classes', { params }),
         apiService.get('/attendance/available-classes', { params }),
+        hoSoId
+          ? apiService
+              .get('/attendance/my-classes')
+              .catch(() => null)
+          : Promise.resolve(null),
       ]);
       const myList: ClassItem[] = resMy.data.data || [];
       const availList: ClassItem[] = resAvail.data.data || [];
@@ -82,10 +87,7 @@ export default function ClassesPage() {
       setAvailableRaw(availList.filter((c) => !myIds.has(c.id) && !c.isEnrolled));
 
       // Đồng bộ danh sách lớp đã đăng ký (tất cả văn bằng) cho tab Xin nghỉ & Trang chủ
-      apiService
-        .get('/attendance/my-classes')
-        .then((r) => setMyClasses(r.data.data || []))
-        .catch(() => {});
+      setMyClasses(resAllMy ? resAllMy.data.data || [] : myList);
     } catch {
       openSnackbar({
         text: 'Không thể tải danh sách lớp học phần.',
@@ -146,7 +148,7 @@ export default function ClassesPage() {
   }, [enrolledRaw, availableRaw, deferredKeyword]);
 
   return (
-    <Page className="bg-[#f8fafc] pb-24">
+    <Page className="bg-[#f8fafc] pb-28">
       <Header
         title="Lớp học phần"
         showBackIcon={false}
@@ -155,30 +157,40 @@ export default function ClassesPage() {
 
       <Box
         className="space-y-4"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 52px)' }}
+        style={{
+          paddingTop:
+            'calc(var(--zaui-safe-area-inset-top, env(safe-area-inset-top, 0px)) + 52px)',
+        }}
       >
         {/* Thanh Tab tách biệt Văn bằng chính và Song bằng / Văn bằng 2 (chỉ hiện khi có >= 2 hồ sơ) */}
         {danhSachHoSo.length > 1 && (
           <Box className="border-b border-slate-200 bg-white px-4 pt-2.5 pb-2">
-            <Box className="flex gap-2 overflow-x-auto pb-0.5">
+            <Box
+              role="tablist"
+              aria-label="Chọn hồ sơ học tập"
+              className="flex gap-2 overflow-x-auto pb-0.5"
+            >
               {danhSachHoSo.map((hs, idx) => {
                 const dangChon = hs.id === hoSoDangChonId;
-                const nhanTab =
-                  idx === 0
-                    ? `Văn bằng chính · ${hs.khoaBoMon?.maKhoa || hs.truongHoc?.maTruong || hs.maSinhVien}`
-                    : `VB2 · ${hs.khoaBoMon?.maKhoa || hs.truongHoc?.maTruong || hs.maSinhVien}`;
+                const maHienThi =
+                  hs.khoaBoMon?.maKhoa ||
+                  hs.truongHoc?.maTruong ||
+                  hs.maSinhVien;
                 return (
                   <button
                     key={hs.id}
                     type="button"
+                    role="tab"
+                    aria-selected={dangChon}
                     onClick={() => setHoSoDangChonId(hs.id)}
-                    className={`flex-shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`zattend-pressable flex-shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] ${
                       dangChon
-                        ? 'bg-[#0068ff] text-white'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-[#0068ff] text-white hover:bg-[#0052cc]'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
                     }`}
                   >
-                    {nhanTab}
+                    {idx === 0 ? 'Văn bằng chính · ' : 'VB2 · '}
+                    <span translate="no">{maHienThi}</span>
                   </button>
                 );
               })}
@@ -189,12 +201,16 @@ export default function ClassesPage() {
         {/* Thanh tìm kiếm + thông tin Trường/Khoa của hồ sơ đang xem */}
         <Box className="border-b border-slate-200 bg-white px-4 py-3">
           {hoSoDangChon && (
-            <Text className="mb-2 text-xs text-slate-500">
+            <Text className="mb-2 truncate text-xs text-slate-500">
               {hoSoDangChon.truongHoc?.tenTruong}
               {hoSoDangChon.khoaBoMon?.tenKhoa
                 ? ` · ${hoSoDangChon.khoaBoMon.tenKhoa}`
                 : ''}{' '}
-              ({hoSoDangChon.maSinhVien})
+              (
+              <span translate="no" className="tabular-nums">
+                {hoSoDangChon.maSinhVien}
+              </span>
+              )
             </Text>
           )}
           <Input.Search
@@ -225,7 +241,7 @@ export default function ClassesPage() {
               <Box className="mb-2 px-4">
                 <Text.Title
                   size="small"
-                  className="font-semibold tracking-[-0.01em] text-slate-900"
+                  className="tabular-nums font-semibold tracking-[-0.01em] text-slate-900"
                 >
                   Lớp của tôi ({enrolledClasses.length})
                 </Text.Title>
@@ -234,8 +250,9 @@ export default function ClassesPage() {
               {enrolledClasses.length === 0 ? (
                 <Box className="border-y border-slate-200 bg-white px-4 py-6 text-center">
                   <Text className="text-sm leading-relaxed text-slate-500">
-                    Bạn chưa đăng ký lớp học phần nào thuộc chương trình này.
-                    Chọn lớp bên dưới để điểm danh và gửi đơn xin nghỉ phép.
+                    {deferredKeyword.trim()
+                      ? `Không tìm thấy lớp đã đăng ký nào khớp với “${deferredKeyword.trim()}”.`
+                      : 'Bạn chưa đăng ký lớp học phần nào thuộc chương trình này. Chọn lớp bên dưới để điểm danh và gửi đơn xin nghỉ phép.'}
                   </Text>
                 </Box>
               ) : (
@@ -262,9 +279,12 @@ export default function ClassesPage() {
                         {cls.name}
                       </Text>
                       <Box className="tabular-nums mt-1 flex items-center justify-between gap-2 text-[13px] text-slate-500">
-                        <span className="truncate">GV. {cls.lecturerName}</span>
+                        <span className="min-w-0 truncate">
+                          GV. {cls.lecturerName}
+                        </span>
                         <span className="flex-shrink-0">
-                          Phòng {cls.roomCode} ({cls.totalSessions} buổi)
+                          Phòng <span translate="no">{cls.roomCode}</span> (
+                          {cls.totalSessions} buổi)
                         </span>
                       </Box>
                     </Box>
@@ -278,7 +298,7 @@ export default function ClassesPage() {
               <Box className="mb-2 px-4">
                 <Text.Title
                   size="small"
-                  className="font-semibold tracking-[-0.01em] text-slate-900"
+                  className="tabular-nums font-semibold tracking-[-0.01em] text-slate-900"
                 >
                   Lớp đang mở đăng ký ({availableClasses.length})
                 </Text.Title>
@@ -287,9 +307,11 @@ export default function ClassesPage() {
               {availableClasses.length === 0 ? (
                 <Box className="border-y border-slate-200 bg-white px-4 py-6 text-center">
                   <Text className="text-sm text-slate-500">
-                    {enrolledRaw.length === 0
-                      ? 'Hiện chưa có lớp học phần nào mở cho Khoa / Ngành này.'
-                      : 'Bạn đã đăng ký tất cả các lớp đang mở của Khoa / Ngành này.'}
+                    {deferredKeyword.trim()
+                      ? `Không tìm thấy lớp đang mở nào khớp với “${deferredKeyword.trim()}”.`
+                      : enrolledRaw.length === 0
+                        ? 'Hiện chưa có lớp học phần nào mở cho Khoa / Ngành này.'
+                        : 'Bạn đã đăng ký tất cả các lớp đang mở của Khoa / Ngành này.'}
                   </Text>
                 </Box>
               ) : (
@@ -300,14 +322,14 @@ export default function ClassesPage() {
                       className="flex items-center justify-between gap-3 px-4 py-3.5"
                     >
                       <Box className="min-w-0 flex-1">
-                        <Box className="flex items-center gap-1.5">
+                        <Box className="flex min-w-0 items-center gap-1.5">
                           <Text
                             translate="no"
-                            className="text-[13px] font-semibold text-slate-500"
+                            className="flex-shrink-0 text-[13px] font-semibold text-slate-500"
                           >
                             {cls.code}
                           </Text>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          <span className="min-w-0 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                             {cls.laMonChung
                               ? 'Môn chung'
                               : cls.tenKhoa || 'Chuyên ngành'}
@@ -317,13 +339,15 @@ export default function ClassesPage() {
                           {cls.name}
                         </Text>
                         <Text className="tabular-nums mt-0.5 truncate text-[13px] text-slate-500">
-                          GV. {cls.lecturerName} — Phòng {cls.roomCode} (
+                          GV. {cls.lecturerName} — Phòng{' '}
+                          <span translate="no">{cls.roomCode}</span> (
                           {cls.totalSessions} buổi)
                         </Text>
                       </Box>
                       <Button
                         size="small"
                         loading={enrollingId === cls.id}
+                        aria-label={`Đăng ký lớp ${cls.name}`}
                         onClick={() => handleEnroll(cls)}
                         className="zattend-pressable flex-shrink-0 rounded-lg bg-[#0068ff] px-3.5 text-[13px] font-semibold text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
                       >

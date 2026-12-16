@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Avatar,
   Box,
@@ -49,6 +49,12 @@ export default function HomePage() {
   const [showManualQrModal, setShowManualQrModal] = useState(false);
   const [manualSessionId, setManualSessionId] = useState('');
   const [manualQrToken, setManualQrToken] = useState('');
+  const [manualQrErrors, setManualQrErrors] = useState<{
+    sessionId?: string;
+    qrToken?: string;
+  }>({});
+  const manualSessionBoxRef = useRef<HTMLDivElement | null>(null);
+  const manualTokenBoxRef = useRef<HTMLDivElement | null>(null);
 
   const [lastCheckin, setLastCheckin] = useState<{
     message: string;
@@ -190,7 +196,7 @@ export default function HomePage() {
   };
 
   return (
-    <Page className="bg-[#f8fafc] pb-24">
+    <Page className="bg-[#f8fafc] pb-28">
       <Header
         title="Z-Attend"
         showBackIcon={false}
@@ -208,7 +214,7 @@ export default function HomePage() {
         <button
           type="button"
           onClick={() => setActiveTab('profile')}
-          className="flex w-full items-center gap-3.5 rounded-xl text-left transition-opacity hover:opacity-95 active:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/90 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0068ff]"
+          className="zattend-pressable flex w-full items-center gap-3.5 rounded-xl text-left transition-opacity hover:opacity-95 active:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/90 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0068ff]"
           aria-label="Mở thông tin cá nhân"
         >
           <Box className="relative flex-shrink-0">
@@ -241,9 +247,11 @@ export default function HomePage() {
                 {user.studentCode}
               </span>
               {user.administrativeClass && (
-                <span>Lớp {user.administrativeClass}</span>
+                <span>
+                  Lớp <span translate="no">{user.administrativeClass}</span>
+                </span>
               )}
-              {user.cohort && <span>{user.cohort}</span>}
+              {user.cohort && <span translate="no">{user.cohort}</span>}
             </Box>
             {user.schoolName && (
               <Text className="mt-0.5 truncate text-[13px] text-white/75">
@@ -260,9 +268,9 @@ export default function HomePage() {
         </button>
       </Box>
 
-      {/* Điểm nhấn thị giác duy nhất: Khung Quét QR Điểm danh */}
+      {/* Điểm nhấn thị giác duy nhất: Khung Quét QR Điểm danh nổi kính mờ */}
       <Box className="-mt-6 px-4">
-        <Box className="rounded-2xl bg-white p-5 shadow-[0_10px_28px_-10px_rgba(15,23,42,0.14)]">
+        <Box className="zattend-glass-card rounded-[24px] p-5">
           <Box className="flex items-center justify-between gap-2">
             <Text.Title
               size="normal"
@@ -270,7 +278,7 @@ export default function HomePage() {
             >
               Điểm danh phiên học
             </Text.Title>
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[12.5px] font-medium text-emerald-700">
               <span
                 aria-hidden="true"
                 className="relative flex h-2.5 w-2.5 items-center justify-center"
@@ -293,7 +301,7 @@ export default function HomePage() {
             loading={isScanning}
             prefixIcon={<Icon icon="zi-qrline" aria-hidden="true" />}
             onClick={handleScanButtonClick}
-            className="zattend-pressable mt-4 h-14 rounded-xl bg-[#0068ff] text-base font-semibold text-white hover:bg-[#0052cc]"
+            className="zattend-pressable mt-4 h-14 rounded-xl bg-[#0068ff] text-base font-semibold text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
           >
             {scanStage === 'gps'
               ? 'Đang lấy vị trí GPS…'
@@ -323,7 +331,7 @@ export default function HomePage() {
                     }`}
                 />
                 <Box className="min-w-0 flex-1">
-                  <Text className="text-sm font-semibold text-slate-900">
+                  <Text className="break-words text-sm font-semibold text-slate-900">
                     {lastCheckin.message}
                   </Text>
                   <Box className="tabular-nums mt-0.5 flex flex-wrap items-center gap-x-3 text-[13px] text-slate-600">
@@ -362,7 +370,7 @@ export default function HomePage() {
         <Box className="mb-2 flex items-center justify-between px-4">
           <Text.Title
             size="small"
-            className="font-semibold tracking-[-0.01em] text-slate-900"
+            className="tabular-nums font-semibold tracking-[-0.01em] text-slate-900"
           >
             Lớp học của tôi ({myClasses.length})
           </Text.Title>
@@ -376,7 +384,7 @@ export default function HomePage() {
         </Box>
 
         {myClasses.length > 0 ? (
-          <Box className="divide-y divide-slate-100 border-y border-slate-200 bg-white">
+          <Box className="mx-4 overflow-hidden divide-y divide-slate-100 rounded-[20px] border border-slate-200/75 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
             {myClasses.map((cls) => (
               <Box key={cls.id} className="px-4 py-3.5">
                 <Box className="flex items-baseline justify-between gap-3">
@@ -386,8 +394,8 @@ export default function HomePage() {
                   >
                     {cls.code}
                   </Text>
-                  <Text className="flex-shrink-0 text-[13px] font-medium text-slate-500">
-                    Phòng {cls.roomCode}
+                  <Text className="tabular-nums flex-shrink-0 text-[13px] font-medium text-slate-500">
+                    Phòng <span translate="no">{cls.roomCode}</span>
                   </Text>
                 </Box>
                 <Text className="mt-0.5 break-words text-sm font-semibold text-slate-900">
@@ -400,7 +408,7 @@ export default function HomePage() {
             ))}
           </Box>
         ) : (
-          <Box className="border-y border-slate-200 bg-white px-4 py-8 text-center">
+          <Box className="mx-4 rounded-[20px] border border-slate-200/75 bg-white px-4 py-8 text-center shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
             <Text className="text-sm text-slate-600">
               Bạn chưa đăng ký lớp học phần nào.
             </Text>
@@ -420,8 +428,13 @@ export default function HomePage() {
         visible={showPermissionModal}
         title="Quyền truy cập Camera & Vị trí"
         description="Để đảm bảo minh bạch và chống điểm danh hộ, Z-Attend cần sử dụng:"
+        onClose={() => setShowPermissionModal(false)}
         actions={[
-          { text: 'Để sau', close: true },
+          {
+            text: 'Để sau',
+            close: true,
+            onClick: () => setShowPermissionModal(false),
+          },
           {
             text: 'Đã hiểu & tiếp tục',
             highLight: true,
@@ -466,43 +479,98 @@ export default function HomePage() {
       <Modal
         visible={showManualQrModal}
         title="Giả lập quét QR (Desktop Dev)"
-        onClose={() => setShowManualQrModal(false)}
+        onClose={() => {
+          setShowManualQrModal(false);
+          setManualQrErrors({});
+        }}
         actions={[
-          { text: 'Hủy', close: true },
+          {
+            text: 'Hủy',
+            close: true,
+            onClick: () => {
+              setShowManualQrModal(false);
+              setManualQrErrors({});
+            },
+          },
           {
             text: 'Gửi check-in',
             highLight: true,
             onClick: () => {
-              setShowManualQrModal(false);
-              if (manualSessionId && manualQrToken) {
-                submitCheckIn(manualSessionId, manualQrToken);
+              const nextErrors: { sessionId?: string; qrToken?: string } = {};
+              if (!manualSessionId.trim()) {
+                nextErrors.sessionId = 'Vui lòng nhập Session ID.';
               }
+              if (!manualQrToken.trim()) {
+                nextErrors.qrToken = 'Vui lòng nhập QR Token.';
+              }
+              if (Object.keys(nextErrors).length > 0) {
+                setManualQrErrors(nextErrors);
+                const firstBox = nextErrors.sessionId
+                  ? manualSessionBoxRef.current
+                  : manualTokenBoxRef.current;
+                firstBox?.querySelector('input')?.focus();
+                return;
+              }
+              setManualQrErrors({});
+              setShowManualQrModal(false);
+              submitCheckIn(manualSessionId.trim(), manualQrToken.trim());
             },
           },
-        ]
-        }
+        ]}
       >
-        <Box className="space-y-3 pt-2">
-          <Input
-            label="Session ID"
-            name="manualSessionId"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="Nhập UUID phiên điểm danh…"
-            value={manualSessionId}
-            onChange={(e) => setManualSessionId(e.target.value)}
-          />
-          <Input
-            label="QR Token (Từ màn chiếu)"
-            name="manualQrToken"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="QR_…"
-            value={manualQrToken}
-            onChange={(e) => setManualQrToken(e.target.value)}
-          />
+        <Box className="overscroll-contain space-y-3 pt-2">
+          <div ref={manualSessionBoxRef}>
+            <Input
+              label="Session ID"
+              name="manualSessionId"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={Boolean(manualQrErrors.sessionId)}
+              placeholder="Nhập UUID phiên điểm danh…"
+              value={manualSessionId}
+              onChange={(e) => {
+                setManualSessionId(e.target.value);
+                if (e.target.value.trim()) {
+                  setManualQrErrors((prev) => ({
+                    ...prev,
+                    sessionId: undefined,
+                  }));
+                }
+              }}
+            />
+            {manualQrErrors.sessionId && (
+              <Text role="alert" className="mt-1 text-[13px] text-rose-600">
+                {manualQrErrors.sessionId}
+              </Text>
+            )}
+          </div>
+          <div ref={manualTokenBoxRef}>
+            <Input
+              label="QR Token (Từ màn chiếu)"
+              name="manualQrToken"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={Boolean(manualQrErrors.qrToken)}
+              placeholder="QR_…"
+              value={manualQrToken}
+              onChange={(e) => {
+                setManualQrToken(e.target.value);
+                if (e.target.value.trim()) {
+                  setManualQrErrors((prev) => ({
+                    ...prev,
+                    qrToken: undefined,
+                  }));
+                }
+              }}
+            />
+            {manualQrErrors.qrToken && (
+              <Text role="alert" className="mt-1 text-[13px] text-rose-600">
+                {manualQrErrors.qrToken}
+              </Text>
+            )}
+          </div>
         </Box>
-      </Modal >
+      </Modal>
     </Page >
   );
 }

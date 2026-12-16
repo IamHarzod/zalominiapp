@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Avatar,
   Box,
@@ -36,6 +36,7 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [fullNameError, setFullNameError] = useState('');
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
 
   // Song bằng / Văn bằng 2 (ho_so_sinh_vien)
   const [danhSachHoSo, setDanhSachHoSo] = useState<any[]>([]);
@@ -47,9 +48,33 @@ export default function ProfilePage() {
   const [lopMoi, setLopMoi] = useState('');
   const [khoaHocMoi, setKhoaHocMoi] = useState('');
   const [dangXuLyHoSo, setDangXuLyHoSo] = useState(false);
+  const [hoSoFormErrors, setHoSoFormErrors] = useState<{
+    truongMoiId?: string;
+    mssvMoi?: string;
+  }>({});
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fullNameBoxRef = useRef<HTMLDivElement | null>(null);
+  const truongMoiBoxRef = useRef<HTMLDivElement | null>(null);
+  const mssvMoiBoxRef = useRef<HTMLDivElement | null>(null);
   const { openSnackbar } = useSnackbar();
+
+  const hasUnsavedChanges =
+    Boolean(user) &&
+    (fullName.trim() !== (user?.fullName || '').trim() ||
+      administrativeClass.trim() !== (user?.administrativeClass || '').trim() ||
+      cohort.trim() !== (user?.cohort || '').trim() ||
+      avatarUrl !== (user?.avatarUrl || ''));
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   const taiDanhSachHoSo = async () => {
     try {
@@ -75,8 +100,31 @@ export default function ProfilePage() {
       .catch(() => { });
   }, []);
 
-  const danhSachKhoaMoi =
-    danhSachTruong.find((t) => t.id === truongMoiId)?.danhSachKhoa || [];
+  const danhSachKhoaMoi = useMemo(
+    () =>
+      danhSachTruong.find((t) => t.id === truongMoiId)?.danhSachKhoa || [],
+    [danhSachTruong, truongMoiId],
+  );
+
+  const truongOptions = useMemo(
+    () =>
+      danhSachTruong.map((t) => ({
+        value: t.id,
+        label: t.tenTruong,
+        subLabel: t.maTruong,
+      })),
+    [danhSachTruong],
+  );
+
+  const khoaOptions = useMemo(
+    () =>
+      danhSachKhoaMoi.map((k: any) => ({
+        value: k.id,
+        label: k.tenKhoa,
+        subLabel: k.maKhoa,
+      })),
+    [danhSachKhoaMoi],
+  );
 
   const handleChuyenHoSo = async (hoSoId: string) => {
     setDangXuLyHoSo(true);
@@ -104,13 +152,26 @@ export default function ProfilePage() {
   };
 
   const handleThemHoSoMoi = async () => {
-    if (!truongMoiId || !mssvMoi.trim()) {
+    const nextErrors: { truongMoiId?: string; mssvMoi?: string } = {};
+    if (!truongMoiId) {
+      nextErrors.truongMoiId = 'Vui lòng chọn Trường học.';
+    }
+    if (!mssvMoi.trim()) {
+      nextErrors.mssvMoi = 'Vui lòng nhập Mã số sinh viên (MSSV).';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setHoSoFormErrors(nextErrors);
+      const firstBox = nextErrors.truongMoiId
+        ? truongMoiBoxRef.current
+        : mssvMoiBoxRef.current;
+      firstBox?.querySelector<HTMLElement>('button, input')?.focus();
       openSnackbar({
-        text: 'Vui lòng chọn Trường và nhập MSSV mới.',
+        text: 'Vui lòng điền đầy đủ Trường học và MSSV mới.',
         type: 'warning',
       });
       return;
     }
+    setHoSoFormErrors({});
     setDangXuLyHoSo(true);
     try {
       await apiService.post('/ho-so-sinh-vien', {
@@ -190,6 +251,7 @@ export default function ProfilePage() {
   const handleSave = async () => {
     if (!fullName.trim() || fullName.trim().length < 2) {
       setFullNameError('Họ và tên phải có ít nhất 2 ký tự.');
+      fullNameBoxRef.current?.querySelector('input')?.focus();
       openSnackbar({
         text: 'Họ và tên phải có ít nhất 2 ký tự.',
         type: 'warning',
@@ -240,13 +302,22 @@ export default function ProfilePage() {
       <Header
         title="Thông tin cá nhân"
         showBackIcon
-        onBackClick={() => setActiveTab('home')}
+        onBackClick={() => {
+          if (hasUnsavedChanges) {
+            setShowDiscardModal(true);
+            return;
+          }
+          setActiveTab('home');
+        }}
         className="zaui-header-white"
       />
 
       <Box
         className="space-y-4"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 52px)' }}
+        style={{
+          paddingTop:
+            'calc(var(--zaui-safe-area-inset-top, env(safe-area-inset-top, 0px)) + 52px)',
+        }}
       >
         {/* Khu vực đổi ảnh đại diện full-bleed */}
         <Box className="flex flex-col items-center border-b border-slate-200 bg-white px-4 py-6">
@@ -292,11 +363,12 @@ export default function ProfilePage() {
             Thông tin học tập
           </Text.Title>
 
-          <Box>
+          <div ref={fullNameBoxRef}>
             <Input
               label="Họ và tên"
               name="fullName"
               autoComplete="name"
+              aria-invalid={Boolean(fullNameError)}
               value={fullName}
               onChange={(e) => {
                 setFullName(e.target.value);
@@ -309,7 +381,7 @@ export default function ProfilePage() {
                 {fullNameError}
               </Text>
             )}
-          </Box>
+          </div>
           <Box className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
             <Text className="text-xs font-medium text-slate-500">
               Trường đang kích hoạt (khóa theo hồ sơ MSSV)
@@ -350,13 +422,13 @@ export default function ProfilePage() {
             onClick={handleSave}
             className="zattend-pressable mt-2 h-12 rounded-xl bg-[#0068ff] text-sm font-semibold text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
           >
-            Lưu thay đổi
+            {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
           </Button>
         </Box>
 
         {/* Danh sách chương trình đào tạo (Văn bằng chính + Song bằng / Văn bằng 2) */}
         <Box className="border-y border-slate-200 bg-white">
-          <Box className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5">
+          <Box className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5">
             <Text.Title
               size="small"
               className="font-semibold tracking-[-0.01em] text-slate-900"
@@ -366,7 +438,7 @@ export default function ProfilePage() {
             <button
               type="button"
               onClick={() => setHienModalThemHoSo(true)}
-              className="rounded-lg bg-[#0068ff]/10 px-2.5 py-1 text-xs font-semibold text-[#0068ff]"
+              className="flex-shrink-0 rounded-lg bg-[#0068ff]/10 px-2.5 py-1 text-xs font-semibold text-[#0068ff] transition-colors hover:bg-[#0068ff]/15 active:bg-[#0068ff]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff]"
             >
               + Thêm Song bằng / VB2
             </button>
@@ -375,7 +447,11 @@ export default function ProfilePage() {
           <Box className="divide-y divide-slate-100 px-4">
             {danhSachHoSo.length === 0 ? (
               <Box className="py-3 text-[13px] text-slate-500">
-                Văn bằng chính: {user.studentCode} — {user.schoolName}
+                Văn bằng chính:{' '}
+                <span translate="no" className="tabular-nums font-medium text-slate-700">
+                  {user.studentCode}
+                </span>{' '}
+                — {user.schoolName}
               </Box>
             ) : (
                 danhSachHoSo.map((hs, idx) => (
@@ -397,21 +473,25 @@ export default function ProfilePage() {
                         <Text className="mt-1 truncate text-sm font-semibold text-slate-900">
                           {hs.truongHoc?.tenTruong || 'Trường học'}
                         </Text>
-                        <Text className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                          MSSV: <strong className="text-slate-800">{hs.maSinhVien}</strong>
+                        <Text className="mt-0.5 truncate text-xs text-slate-500 tabular-nums">
+                          MSSV:{' '}
+                          <strong translate="no" className="text-slate-800">
+                            {hs.maSinhVien}
+                          </strong>
                           {hs.khoaBoMon?.tenKhoa ? ` • ${hs.khoaBoMon.tenKhoa}` : ''}
                         </Text>
                     </Box>
                     {hs.laMacDinh ? (
-                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                      <span className="flex-shrink-0 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                         Đang dùng
                       </span>
                     ) : (
                       <button
                         type="button"
                         disabled={dangXuLyHoSo}
+                        aria-label={`Chuyển sang hồ sơ ${hs.truongHoc?.tenTruong || hs.maSinhVien}`}
                         onClick={() => handleChuyenHoSo(hs.id)}
-                        className="rounded-lg border border-[#0068ff] px-2.5 py-1 text-xs font-semibold text-[#0068ff] disabled:opacity-40"
+                        className="flex-shrink-0 rounded-lg border border-[#0068ff] px-2.5 py-1 text-xs font-semibold text-[#0068ff] transition-colors hover:bg-[#0068ff]/10 active:bg-[#0068ff]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] disabled:opacity-40"
                       >
                         Chuyển sang
                       </button>
@@ -437,20 +517,24 @@ export default function ProfilePage() {
           </Box>
 
           <Box className="divide-y divide-slate-100 px-4">
-            <Box className="flex items-center justify-between py-3 text-sm">
-              <span className="text-slate-600">Mã số sinh viên</span>
+            <Box className="flex items-center justify-between gap-3 py-3 text-sm">
+              <span className="flex-shrink-0 text-slate-600">
+                Mã số sinh viên
+              </span>
               <span
                 translate="no"
-                className="tabular-nums font-semibold text-slate-900"
+                className="min-w-0 truncate tabular-nums font-semibold text-slate-900"
               >
                 {user.studentCode}
               </span>
             </Box>
-            <Box className="flex items-center justify-between py-3 text-sm">
-              <span className="text-slate-600">Số điện thoại</span>
+            <Box className="flex items-center justify-between gap-3 py-3 text-sm">
+              <span className="flex-shrink-0 text-slate-600">
+                Số điện thoại
+              </span>
               <span
                 translate="no"
-                className="tabular-nums font-semibold text-slate-900"
+                className="min-w-0 truncate tabular-nums font-semibold text-slate-900"
               >
                 {user.phoneNumber || 'Chưa cập nhật'}
               </span>
@@ -472,7 +556,7 @@ export default function ProfilePage() {
             variant="secondary"
             type="danger"
             onClick={() => setShowLogoutModal(true)}
-            className="h-11 rounded-xl text-sm font-semibold"
+            className="h-11 rounded-xl text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2"
           >
             Đăng xuất tài khoản
           </Button>
@@ -483,55 +567,92 @@ export default function ProfilePage() {
         visible={hienModalThemHoSo}
         title="Thêm hồ sơ Song bằng / VB2"
         description="Mỗi hồ sơ gắn chặt 1 Trường và 1 MSSV duy nhất trên cùng tài khoản Zalo của bạn."
-        onClose={() => setHienModalThemHoSo(false)}
+        onClose={() => {
+          setHienModalThemHoSo(false);
+          setHoSoFormErrors({});
+        }}
       >
-        <Box className="space-y-3 pt-2">
+        <Box className="overscroll-contain space-y-3 pt-2">
           {danhSachTruong.length > 0 && (
-            <SearchableSelectSheet
-              label="Trường học"
-              placeholder="Chọn trường đại học…"
-              value={truongMoiId}
-              options={danhSachTruong.map((t) => ({
-                value: t.id,
-                label: t.tenTruong,
-                subLabel: t.maTruong,
-              }))}
-              onChange={(id) => {
-                setTruongMoiId(id);
-                const truong = danhSachTruong.find((t) => t.id === id);
-                setKhoaMoiId(truong?.danhSachKhoa?.[0]?.id || '');
-              }}
-            />
+            <div ref={truongMoiBoxRef}>
+              <SearchableSelectSheet
+                label="Trường học"
+                placeholder="Chọn trường đại học…"
+                value={truongMoiId}
+                options={truongOptions}
+                onChange={(id) => {
+                  setTruongMoiId(id);
+                  setHoSoFormErrors((prev) => ({
+                    ...prev,
+                    truongMoiId: undefined,
+                  }));
+                  const truong = danhSachTruong.find((t) => t.id === id);
+                  setKhoaMoiId(truong?.danhSachKhoa?.[0]?.id || '');
+                }}
+              />
+              {hoSoFormErrors.truongMoiId && (
+                <Text role="alert" className="mt-1 text-[13px] text-rose-600">
+                  {hoSoFormErrors.truongMoiId}
+                </Text>
+              )}
+            </div>
           )}
           {danhSachKhoaMoi.length > 0 && (
             <SearchableSelectSheet
               label="Khoa / Ngành học"
               placeholder="Chọn khoa / ngành…"
               value={khoaMoiId}
-              options={danhSachKhoaMoi.map((k: any) => ({
-                value: k.id,
-                label: k.tenKhoa,
-                subLabel: k.maKhoa,
-              }))}
+              options={khoaOptions}
               onChange={(val) => setKhoaMoiId(val)}
             />
           )}
-          <Input
-            label="Mã số sinh viên (MSSV)"
-            placeholder="VD: 24520123"
-            value={mssvMoi}
-            onChange={(e) => setMssvMoi(e.target.value)}
-          />
+          <div ref={mssvMoiBoxRef}>
+            <Input
+              label="Mã số sinh viên (MSSV)"
+              name="mssvMoi"
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-invalid={Boolean(hoSoFormErrors.mssvMoi)}
+              placeholder="VD: 24520123…"
+              value={mssvMoi}
+              onChange={(e) => {
+                setMssvMoi(e.target.value);
+                if (e.target.value.trim()) {
+                  setHoSoFormErrors((prev) => ({
+                    ...prev,
+                    mssvMoi: undefined,
+                  }));
+                }
+              }}
+            />
+            {hoSoFormErrors.mssvMoi && (
+              <Text role="alert" className="mt-1 text-[13px] text-rose-600">
+                {hoSoFormErrors.mssvMoi}
+              </Text>
+            )}
+          </div>
           <Box className="grid grid-cols-2 gap-2.5">
             <Input
               label="Lớp hành chính"
-              placeholder="VD: VB2-CNTT"
+              name="lopMoi"
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="VD: VB2-CNTT…"
               value={lopMoi}
               onChange={(e) => setLopMoi(e.target.value)}
             />
             <Input
               label="Khóa học"
-              placeholder="VD: K24"
+              name="khoaHocMoi"
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="VD: K24…"
               value={khoaHocMoi}
               onChange={(e) => setKhoaHocMoi(e.target.value)}
             />
@@ -540,7 +661,10 @@ export default function ProfilePage() {
             <Button
               fullWidth
               variant="secondary"
-              onClick={() => setHienModalThemHoSo(false)}
+              onClick={() => {
+                setHienModalThemHoSo(false);
+                setHoSoFormErrors({});
+              }}
             >
               Hủy
             </Button>
@@ -548,13 +672,36 @@ export default function ProfilePage() {
               fullWidth
               loading={dangXuLyHoSo}
               onClick={handleThemHoSoMoi}
-              className="bg-[#0068ff] text-white"
+              className="bg-[#0068ff] text-white hover:bg-[#0052cc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] focus-visible:ring-offset-2"
             >
-              Thêm hồ sơ
+              {dangXuLyHoSo ? 'Đang thêm…' : 'Thêm hồ sơ'}
             </Button>
           </Box>
         </Box>
       </Modal>
+
+      <Modal
+        visible={showDiscardModal}
+        title="Thay đổi chưa được lưu"
+        description="Bạn có thay đổi thông tin cá nhân chưa lưu. Bạn có chắc muốn rời khỏi trang này?"
+        onClose={() => setShowDiscardModal(false)}
+        actions={[
+          {
+            text: 'Ở lại',
+            close: true,
+            onClick: () => setShowDiscardModal(false),
+          },
+          {
+            text: 'Rời khỏi',
+            danger: true,
+            highLight: true,
+            onClick: () => {
+              setShowDiscardModal(false);
+              setActiveTab('home');
+            },
+          },
+        ]}
+      />
 
       <Modal
         visible={showLogoutModal}

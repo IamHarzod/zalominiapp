@@ -11,9 +11,11 @@
   --status-warn: #d97706;
   --status-danger: #dc2626;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 120ms;
-  --dur-routine: 200ms;
-  --dur-smooth: 280ms;
+  --ease-apple-fluid: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-apple-spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --dur-fast: 100ms;
+  --dur-routine: 220ms;
+  --dur-smooth: 340ms;
 }
 
 html,
@@ -24,6 +26,7 @@ body {
   caret-color: var(--accent-zalo);
   font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI',
     Roboto, sans-serif;
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
@@ -84,26 +87,69 @@ button,
   );
 }
 
-/* Purposeful GPU-composited motion primitives (transform + opacity only) */
+/* Native Mini App Splash Intro (circle wipe -> centered brand mark -> smooth reveal) */
+@keyframes zattendSplashCircle {
+  0% {
+    clip-path: circle(16% at 50% 50%);
+    opacity: 0.95;
+  }
+  58% {
+    clip-path: circle(72% at 50% 50%);
+    opacity: 0.85;
+  }
+  100% {
+    clip-path: circle(115% at 50% 50%);
+    opacity: 0;
+  }
+}
+
+@keyframes zattendSplashLogo {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.zattend-splash-circle {
+  animation: zattendSplashCircle 680ms var(--ease-out-expo) both;
+}
+
+.zattend-splash-logo {
+  animation: zattendSplashLogo 380ms var(--ease-out-expo) 260ms both;
+}
+
+.zattend-splash-exit {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 260ms var(--ease-out-expo);
+}
+
+/* Purposeful GPU-composited motion primitives (transform + opacity only)
+   End at transform: none with fill-mode: backwards so position: fixed descendants
+   (Header, Modal, DatePicker, Popups) are NEVER trapped in a transform containing block */
 @keyframes zattendTabEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
+    transform: translate3d(0, 12px, 0) scale(0.988);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: none;
   }
 }
 
 @keyframes zattendRevealUp {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.985);
+    transform: translate3d(0, 12px, 0) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
@@ -114,7 +160,7 @@ button,
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: none;
   }
 }
 
@@ -131,15 +177,15 @@ button,
 }
 
 .zattend-tab-enter {
-  animation: zattendTabEnter var(--dur-routine) var(--ease-out-expo) both;
+  animation: zattendTabEnter 300ms var(--ease-apple-fluid) backwards;
 }
 
 .zattend-reveal-up {
-  animation: zattendRevealUp var(--dur-smooth) var(--ease-out-expo) both;
+  animation: zattendRevealUp var(--dur-smooth) var(--ease-apple-fluid) backwards;
 }
 
 .zattend-scale-in {
-  animation: zattendScaleIn var(--dur-routine) var(--ease-out-expo) both;
+  animation: zattendScaleIn var(--dur-routine) var(--ease-apple-fluid) backwards;
 }
 
 .zattend-gps-ring {
@@ -148,28 +194,101 @@ button,
 
 .zattend-pressable {
   transition:
-    transform var(--dur-fast) var(--ease-out-expo),
+    transform 260ms var(--ease-apple-spring),
     background-color 150ms ease,
     opacity 150ms ease;
 }
 
 .zattend-pressable:active {
-  transform: scale(0.98);
+  transform: scale(0.955);
+  transition-duration: 100ms;
+  transition-timing-function: ease-out;
 }
 
-/* Sliding pill indicator for 2-tab segmented control */
+/* Apple iOS 26 Floating Liquid Glass Bottom Dock */
+.zattend-floating-dock {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(241, 245, 249, 0.62) 100%
+  );
+  backdrop-filter: blur(28px) saturate(210%);
+  -webkit-backdrop-filter: blur(28px) saturate(210%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 14px 34px -10px rgba(15, 23, 42, 0.2),
+    0 2px 10px -2px rgba(15, 23, 42, 0.08),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+}
+
+.zattend-dock-lens {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(232, 242, 255, 0.82) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    0 6px 16px -6px rgba(0, 104, 255, 0.28),
+    0 2px 6px -2px rgba(15, 23, 42, 0.1),
+    inset 0 1px 1.5px rgba(255, 255, 255, 1);
+  transition:
+    transform 420ms cubic-bezier(0.22, 1.15, 0.36, 1),
+    box-shadow 200ms ease,
+    background-color 200ms ease;
+  will-change: transform;
+}
+
+.zattend-dock-lens--expanded {
+  box-shadow:
+    0 10px 24px -6px rgba(0, 104, 255, 0.34),
+    0 3px 10px -2px rgba(15, 23, 42, 0.14),
+    inset 0 1px 2px rgba(255, 255, 255, 1);
+}
+
+.zattend-dock-lens--scrubbing {
+  transition: box-shadow 180ms ease;
+}
+
+/* Primary elevated glass-rimmed hero card */
+.zattend-glass-card {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 18px 40px -16px rgba(15, 23, 42, 0.18),
+    0 2px 10px -4px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Sliding pill indicator for 2-tab segmented control (Apple iOS fluid curve) */
 .zattend-segment-thumb {
-  transition: transform var(--dur-smooth) var(--ease-out-expo);
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.1),
+    0 1px 1px rgba(15, 23, 42, 0.05);
+  transition: transform var(--dur-smooth) var(--ease-apple-fluid);
 }
 
-/* Harmonize ZaUI headers & controls with Z-Attend Marine palette */
+/* Apple-style fluid bottom sheet transitions */
+.zattend-sheet-scrim {
+  transition: opacity 280ms var(--ease-apple-fluid);
+}
+
+.zattend-sheet-panel {
+  transition: transform 360ms var(--ease-apple-fluid);
+}
+
+/* Harmonize ZaUI headers & controls with Z-Attend Marine palette + Apple translucent chrome */
 .zaui-header {
   box-shadow: none !important;
 }
 
 .zaui-header-white {
-  background-color: #ffffff !important;
-  border-bottom: 1px solid var(--border-hairline);
+  background-color: rgba(248, 250, 252, 0.72) !important;
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.75);
 }
 
 .zaui-header-white .zaui-header-title {
@@ -179,7 +298,9 @@ button,
 }
 
 .zaui-header-marine {
-  background-color: var(--accent-zalo) !important;
+  background-color: rgba(0, 104, 255, 0.92) !important;
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
   color: #ffffff !important;
 }
 
@@ -191,18 +312,20 @@ button,
 }
 
 .zaui-bottom-navigation {
-  border-top: 1px solid var(--border-hairline);
-  background-color: rgba(255, 255, 255, 0.96) !important;
-  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(226, 232, 240, 0.85);
+  background-color: rgba(255, 255, 255, 0.76) !important;
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .zaui-bottom-navigation-item {
-  transition: color 150ms ease, transform var(--dur-fast) var(--ease-out-expo);
+  transition: color 140ms ease, transform var(--dur-fast) ease-out;
 }
 
 .zaui-bottom-navigation-item:active {
-  transform: scale(0.94);
+  transform: scale(0.93);
 }
 
 .zaui-bottom-navigation-item-active {
@@ -230,9 +353,16 @@ button,
 @media (prefers-reduced-motion: reduce) {
   .zattend-tab-enter,
   .zattend-reveal-up,
-  .zattend-scale-in {
+  .zattend-scale-in,
+  .zattend-splash-logo {
     animation-name: zattendFadeOnly;
     animation-duration: 120ms;
+    animation-delay: 0ms;
+  }
+
+  .zattend-splash-circle {
+    animation: none;
+    opacity: 0;
   }
 
   .zattend-gps-ring {
@@ -245,8 +375,41 @@ button,
     transform: none;
   }
 
-  .zattend-segment-thumb {
+  .zattend-segment-thumb,
+  .zattend-dock-lens {
     transition-duration: 80ms;
+  }
+
+  .zattend-sheet-panel {
+    transition: opacity 160ms ease !important;
+  }
+}
+
+/* Apple accessibility: honor reduced transparency & increased contrast */
+@media (prefers-reduced-transparency: reduce) {
+  .zaui-header-white,
+  .zaui-bottom-navigation,
+  .zattend-floating-dock,
+  .zattend-glass-card {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .zaui-header-marine {
+    background-color: var(--accent-zalo) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .zaui-header-white,
+  .zaui-bottom-navigation,
+  .zattend-floating-dock {
+    background: #ffffff !important;
+    border-color: #94a3b8 !important;
   }
 }
 
