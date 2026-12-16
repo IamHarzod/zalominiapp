@@ -57,6 +57,20 @@ export class AttendanceController {
   }
 
   /**
+   * GIẢNG VIÊN: Lấy phiên điểm danh đang mở gần nhất (khôi phục khi F5 / chuyển tab)
+   * GET /api/v1/attendance/sessions/active
+   */
+  @Get('sessions/active')
+  async getActiveSession(@CurrentUser('id') lecturerId: string) {
+    const result =
+      await this.attendanceService.getActiveSessionForLecturer(lecturerId);
+    return {
+      statusCode: HttpStatus.OK,
+      data: result,
+    };
+  }
+
+  /**
    * Lấy thông tin chi tiết phiên điểm danh & Danh sách sinh viên có mặt
    * GET /api/v1/attendance/sessions/:id
    */

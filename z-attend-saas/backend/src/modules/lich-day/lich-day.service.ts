@@ -20,9 +20,34 @@ import {
 } from '../../common/utils/mui-gio.util';
 import { TaoLichDayDto } from './dto/tao-lich-day.dto';
 import { CapNhatLichDayDto } from './dto/cap-nhat-lich-day.dto';
+import { DieuChinhTrongNgayDto } from './dto/dieu-chinh-trong-ngay.dto';
 
 function chuanHoaGio(gio: string): string {
   return gio.length === 5 ? `${gio}:00` : gio;
+}
+
+function apDungDieuChinhHomNay(lich: LichDay, ngayHomNay: string) {
+  const coDieuChinh =
+    lich.ngayDieuChinh === ngayHomNay && Boolean(lich.gioBatDauTam && lich.gioKetThucTam);
+
+  if (!coDieuChinh) {
+    return {
+      ...lich,
+      daDieuChinhHomNay: false,
+      gioBatDauGoc: lich.gioBatDau,
+      gioKetThucGoc: lich.gioKetThuc,
+    };
+  }
+
+  return {
+    ...lich,
+    gioBatDauGoc: lich.gioBatDau,
+    gioKetThucGoc: lich.gioKetThuc,
+    gioBatDau: lich.gioBatDauTam!,
+    gioKetThuc: lich.gioKetThucTam!,
+    maPhong: lich.maPhongTam || lich.maPhong,
+    daDieuChinhHomNay: true,
+  };
 }
 
 @Injectable()
@@ -36,7 +61,7 @@ export class LichDayService {
     private readonly khoCoSo: Repository<CoSoDayHoc>,
     @InjectRepository(BuoiHocBu)
     private readonly khoHocBu: Repository<BuoiHocBu>,
-  ) {}
+  ) { }
 
   async layDanhSach(
     giangVienId: string,
@@ -57,7 +82,9 @@ export class LichDayService {
       qb.andWhere('ld.thuTrongTuan = :thu', { thu: boLoc.thuTrongTuan });
     }
 
-    return qb.getMany();
+    const danhSach = await qb.getMany();
+    const ngayHomNay = layNgayHienTaiVN();
+    return danhSach.map((lich) => apDungDieuChinhHomNay(lich, ngayHomNay));
   }
 
   async layLichHomNay(giangVienId: string) {
@@ -87,10 +114,14 @@ export class LichDayService {
         .getMany(),
     ]);
 
+    const lichCoDinhHieuLuc = lichCoDinh
+      .map((lich) => apDungDieuChinhHomNay(lich, ngayHomNay))
+      .sort((a, b) => a.gioBatDau.localeCompare(b.gioBatDau));
+
     return {
       ngayHomNay,
       thuTrongTuan: thuHomNay,
-      lichCoDinh,
+      lichCoDinh: lichCoDinhHieuLuc,
       lichHocBu,
     };
   }
@@ -181,6 +212,92 @@ export class LichDayService {
     if (dto.dangHoatDong !== undefined) lich.dangHoatDong = dto.dangHoatDong;
 
     return this.khoLichDay.save(lich);
+  }
+
+  /**
+   * Điều chỉnh giờ dạy tạm thời CHỈ TRONG NGÀY HÔM NAY (không sửa lịch cố định các tuần sau)
+   */
+  async dieuChinhTrongNgay(
+    giangVienId: string,
+    id: string,
+    dto: DieuChinhTrongNgayDto,
+  ) {
+    const lich = await this.khoLichDay.findOne({
+      where: { id },
+      relations: { lopHoc: true, coSoDayHoc: true },
+    });
+    if (!lich) {
+      throw new NotFoundException('Không tìm thấy lịch dạy.');
+    }
+    if (lich.lopHoc?.lecturerId !== giangVienId) {
+      throw new ForbiddenException('Bạn không có quyền điều chỉnh lịch dạy này.');
+    }
+
+    const thuHomNay = layThuHienTaiVN();
+    const ngayHomNay = layNgayHienTaiVN();
+    if (Number(lich.thuTrongTuan) !== thuHomNay) {
+      throw new BadRequestException(
+        'Chỉ được phép điều chỉnh thời gian tạm thời cho các ca dạy diễn ra trong ngày hôm nay.',
+      );
+    }
+
+    const gioBatDauMoi = chuanHoaGio(dto.gioBatDau);
+    const gioKetThucMoi = chuanHoaGio(dto.gioKetThuc);
+    if (gioBatDauMoi >= gioKetThucMoi) {
+      throw new BadRequestException('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
+    }
+
+    // Kiểm tra trùng khung giờ với các ca dạy khác trong ngày hôm nay
+    const cacCaHomNay = await this.khoLichDay
+      .createQueryBuilder('ld')
+      .innerJoin('ld.lopHoc', 'lop')
+      .where('lop.lecturerId = :giangVienId', { giangVienId })
+      .andWhere('ld.thuTrongTuan = :thuHomNay', { thuHomNay })
+      .andWhere('ld.dangHoatDong = true')
+      .andWhere('ld.id != :id', { id })
+      .getMany();
+
+    const biTrung = cacCaHomNay.some((caKhac) => {
+      const hieuLuc = apDungDieuChinhHomNay(caKhac, ngayHomNay);
+      return hieuLuc.gioBatDau < gioKetThucMoi && hieuLuc.gioKetThuc > gioBatDauMoi;
+    });
+    if (biTrung) {
+      throw new ConflictException(
+        'Khung giờ điều chỉnh bị trùng với một ca dạy khác của bạn trong ngày hôm nay.',
+      );
+    }
+
+    lich.ngayDieuChinh = ngayHomNay;
+    lich.gioBatDauTam = gioBatDauMoi;
+    lich.gioKetThucTam = gioKetThucMoi;
+    lich.maPhongTam = dto.maPhong !== undefined ? dto.maPhong.trim() || null : lich.maPhongTam;
+
+    const daLuu = await this.khoLichDay.save(lich);
+    return apDungDieuChinhHomNay(daLuu, ngayHomNay);
+  }
+
+  /**
+   * Hủy điều chỉnh tạm trong ngày, khôi phục về khung giờ cố định gốc
+   */
+  async khoiPhucGioGocTrongNgay(giangVienId: string, id: string) {
+    const lich = await this.khoLichDay.findOne({
+      where: { id },
+      relations: { lopHoc: true, coSoDayHoc: true },
+    });
+    if (!lich) {
+      throw new NotFoundException('Không tìm thấy lịch dạy.');
+    }
+    if (lich.lopHoc?.lecturerId !== giangVienId) {
+      throw new ForbiddenException('Bạn không có quyền thao tác trên lịch dạy này.');
+    }
+
+    lich.ngayDieuChinh = null;
+    lich.gioBatDauTam = null;
+    lich.gioKetThucTam = null;
+    lich.maPhongTam = null;
+
+    const daLuu = await this.khoLichDay.save(lich);
+    return apDungDieuChinhHomNay(daLuu, layNgayHienTaiVN());
   }
 
   async xoa(giangVienId: string, id: string) {

@@ -42,6 +42,19 @@ export class LichDay {
   @Column({ type: 'varchar', length: 50, nullable: true, name: 'ma_phong' })
   maPhong: string | null;
 
+  // Điều chỉnh giờ tạm thời chỉ áp dụng trong ngày (không làm thay đổi lịch cố định các tuần sau)
+  @Column({ type: 'date', nullable: true, name: 'ngay_dieu_chinh' })
+  ngayDieuChinh: string | null;
+
+  @Column({ type: 'time', nullable: true, name: 'gio_bat_dau_tam' })
+  gioBatDauTam: string | null;
+
+  @Column({ type: 'time', nullable: true, name: 'gio_ket_thuc_tam' })
+  gioKetThucTam: string | null;
+
+  @Column({ type: 'varchar', length: 50, nullable: true, name: 'ma_phong_tam' })
+  maPhongTam: string | null;
+
   @Column({ type: 'date', nullable: true, name: 'hieu_luc_tu' })
   hieuLucTu: string | null;
 

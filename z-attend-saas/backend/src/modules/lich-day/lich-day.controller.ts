@@ -19,6 +19,7 @@ import { CurrentUser } from '../xac-thuc/decorators/current-user.decorator';
 import { LichDayService } from './lich-day.service';
 import { TaoLichDayDto } from './dto/tao-lich-day.dto';
 import { CapNhatLichDayDto } from './dto/cap-nhat-lich-day.dto';
+import { DieuChinhTrongNgayDto } from './dto/dieu-chinh-trong-ngay.dto';
 
 @Controller('api/v1/lich-day')
 @UseGuards(JwtAuthGuard, PhanQuyenGuard)
@@ -62,6 +63,32 @@ export class LichDayController {
     @Body() dto: CapNhatLichDayDto,
   ) {
     const data = await this.lichDayService.capNhat(giangVienId, id, dto);
+    return { statusCode: HttpStatus.OK, data };
+  }
+
+  @Patch(':id/dieu-chinh-trong-ngay')
+  async dieuChinhTrongNgay(
+    @CurrentUser('id') giangVienId: string,
+    @Param('id') id: string,
+    @Body() dto: DieuChinhTrongNgayDto,
+  ) {
+    const data = await this.lichDayService.dieuChinhTrongNgay(
+      giangVienId,
+      id,
+      dto,
+    );
+    return { statusCode: HttpStatus.OK, data };
+  }
+
+  @Delete(':id/dieu-chinh-trong-ngay')
+  async khoiPhucGioGocTrongNgay(
+    @CurrentUser('id') giangVienId: string,
+    @Param('id') id: string,
+  ) {
+    const data = await this.lichDayService.khoiPhucGioGocTrongNgay(
+      giangVienId,
+      id,
+    );
     return { statusCode: HttpStatus.OK, data };
   }
 

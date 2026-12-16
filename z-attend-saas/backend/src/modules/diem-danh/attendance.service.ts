@@ -170,269 +170,338 @@ export class AttendanceService {
     sessionId: string,
     reason: 'MANUAL' | 'AUTO_EXPIRED' = 'MANUAL',
   ) {
-      const timer = this.autoCloseTimers.get(sessionId);
-      if (timer) {
-        clearTimeout(timer);
-        this.autoCloseTimers.delete(sessionId);
-      }
+    const timer = this.autoCloseTimers.get(sessionId);
+    if (timer) {
+      clearTimeout(timer);
+      this.autoCloseTimers.delete(sessionId);
+    }
 
-      const session = await this.sessionRepository.findOne({
-        where: { id: sessionId },
-      });
-      if (!session) return null;
+    const session = await this.sessionRepository.findOne({
+      where: { id: sessionId },
+    });
+    if (!session) return null;
 
-        if (session.status !== SessionStatus.CLOSED) {
-          session.status = SessionStatus.CLOSED;
-          session.endTime = new Date();
-          await this.sessionRepository.save(session);
-        }
+    if (session.status !== SessionStatus.CLOSED) {
+      session.status = SessionStatus.CLOSED;
+      session.endTime = new Date();
+      await this.sessionRepository.save(session);
+    }
 
-          const [enrollments, existingRecords] = await Promise.all([
-            this.enrollmentRepository.find({
-              where: { classId: session.classId, status: EnrollmentStatus.ENROLLED },
-            }),
-            this.recordRepository.find({
-              where: { sessionId: session.id },
-            }),
-          ]);
+    const [enrollments, existingRecords] = await Promise.all([
+      this.enrollmentRepository.find({
+        where: { classId: session.classId, status: EnrollmentStatus.ENROLLED },
+      }),
+      this.recordRepository.find({
+        where: { sessionId: session.id },
+      }),
+    ]);
 
-          const daDiemDanhIds = new Set(existingRecords.map((r) => r.studentId));
-          const banGhiVang: AttendanceRecord[] = [];
-          for (const enroll of enrollments) {
-            if (!enroll.studentId || daDiemDanhIds.has(enroll.studentId)) continue;
-            banGhiVang.push(
-              this.recordRepository.create({
-                sessionId: session.id,
-                studentId: enroll.studentId,
-                checkinTime: session.endTime || new Date(),
-                clientLat: Number(session.sessionLat),
-                clientLong: Number(session.sessionLong),
-                distanceMeters: 0,
-                status: AttendanceStatus.ABSENT,
-              }),
-            );
-            daDiemDanhIds.add(enroll.studentId);
-          }
+    const daDiemDanhIds = new Set(existingRecords.map((r) => r.studentId));
+    const banGhiVang: AttendanceRecord[] = [];
+    for (const enroll of enrollments) {
+      if (!enroll.studentId || daDiemDanhIds.has(enroll.studentId)) continue;
+      banGhiVang.push(
+        this.recordRepository.create({
+          sessionId: session.id,
+          studentId: enroll.studentId,
+          checkinTime: session.endTime || new Date(),
+          clientLat: Number(session.sessionLat),
+          clientLong: Number(session.sessionLong),
+          distanceMeters: 0,
+          status: AttendanceStatus.ABSENT,
+        }),
+      );
+      daDiemDanhIds.add(enroll.studentId);
+    }
 
-            if (banGhiVang.length > 0) {
-              await this.recordRepository.save(banGhiVang);
-            }
+    if (banGhiVang.length > 0) {
+      await this.recordRepository.save(banGhiVang);
+    }
 
-            this.attendanceGateway.stopQrRotation(session.id, {
-              reason,
-              absentCount: banGhiVang.length,
-            });
+    this.attendanceGateway.stopQrRotation(session.id, {
+      reason,
+      absentCount: banGhiVang.length,
+    });
 
-            const totalPresent = existingRecords.filter(
-              (r) => r.status === AttendanceStatus.PRESENT || r.status === AttendanceStatus.LATE,
-            ).length;
+    const totalPresent = existingRecords.filter(
+      (r) => r.status === AttendanceStatus.PRESENT || r.status === AttendanceStatus.LATE,
+    ).length;
 
-            this.logger.log(
-              `Đã đóng phiên ${session.id} (${reason}) — Có mặt: ${totalPresent}, Chốt vắng (ABSENT): ${banGhiVang.length}`,
-            );
+    this.logger.log(
+      `Đã đóng phiên ${session.id} (${reason}) — Có mặt: ${totalPresent}, Chốt vắng (ABSENT): ${banGhiVang.length}`,
+    );
 
-            return {
-              sessionId: session.id,
-              status: session.status,
-              endTime: session.endTime,
-              totalPresent,
-              absentCount: banGhiVang.length,
-              reason,
-            };
-          }
+    return {
+      sessionId: session.id,
+      status: session.status,
+      endTime: session.endTime,
+      totalPresent,
+      absentCount: banGhiVang.length,
+      reason,
+    };
+  }
 
   /**
    * 2. GIẢNG VIÊN: Đóng phiên điểm danh thủ công
    */
   async closeSession(lecturerId: string, sessionId: string) {
-            const session = await this.sessionRepository.findOne({
-              where: { id: sessionId },
-              relations: { classroom: true },
-            });
+    const session = await this.sessionRepository.findOne({
+      where: { id: sessionId },
+      relations: { classroom: true },
+    });
 
-            if (!session) {
-              throw new NotFoundException('Không tìm thấy phiên điểm danh.');
-            }
-            if (session.classroom.lecturerId !== lecturerId) {
-              throw new ForbiddenException('Bạn không có quyền đóng phiên điểm danh này.');
-            }
+    if (!session) {
+      throw new NotFoundException('Không tìm thấy phiên điểm danh.');
+    }
+    if (session.classroom.lecturerId !== lecturerId) {
+      throw new ForbiddenException('Bạn không có quyền đóng phiên điểm danh này.');
+    }
 
-            const summary = await this.dongPhienVaChotVang(session.id, 'MANUAL');
-            return {
-              message: 'Đã đóng phiên điểm danh và chốt vắng cho sinh viên chưa quét mã.',
-              ...summary,
-            };
-          }
+    const summary = await this.dongPhienVaChotVang(session.id, 'MANUAL');
+    return {
+      message: 'Đã đóng phiên điểm danh và chốt vắng cho sinh viên chưa quét mã.',
+      ...summary,
+    };
+  }
+
+  /**
+   * 2.5. GIẢNG VIÊN: Lấy phiên điểm danh đang mở (OPEN) gần nhất để khôi phục khi F5 / quay lại tab
+   */
+  async getActiveSessionForLecturer(lecturerId: string) {
+    const session = await this.sessionRepository
+      .createQueryBuilder('session')
+      .innerJoinAndSelect('session.classroom', 'classroom')
+      .where('classroom.lecturerId = :lecturerId', { lecturerId })
+      .andWhere('session.status = :status', { status: SessionStatus.OPEN })
+      .orderBy('session.startTime', 'DESC')
+      .getOne();
+
+    if (!session) {
+      return null;
+    }
+
+    const lateMinutes = Number(session.lateThresholdMinutes || 15);
+    const expiresAt = new Date(
+      new Date(session.startTime).getTime() + lateMinutes * 60 * 1000,
+    );
+    const remainingSeconds = Math.max(
+      0,
+      Math.floor((expiresAt.getTime() - Date.now()) / 1000),
+    );
+
+    if (remainingSeconds <= 0) {
+      await this.dongPhienVaChotVang(session.id, 'AUTO_EXPIRED');
+      return null;
+    }
+
+    const records = await this.recordRepository.find({
+      where: { sessionId: session.id },
+      relations: { student: true },
+      order: { checkinTime: 'DESC' },
+    });
+
+    const attendees = records
+      .filter((r) => r.status !== AttendanceStatus.ABSENT)
+      .map((r) => ({
+        studentId: r.studentId,
+        studentCode: r.student?.studentCode || '---',
+        fullName: r.student?.fullName || 'Sinh viên',
+        checkinTime: r.checkinTime,
+        distanceMeters: Number(r.distanceMeters ?? 0),
+        status: r.status,
+      }));
+
+    return {
+      session: {
+        id: session.id,
+        classId: session.classId,
+        className: session.classroom?.name,
+        coSoId: session.coSoId,
+        tenCoSoSnapshot: session.tenCoSoSnapshot,
+        buoiHocBuId: session.buoiHocBuId,
+        sessionNumber: session.sessionNumber,
+        startTime: session.startTime,
+        expiresAt,
+        remainingSeconds,
+        sessionLat: Number(session.sessionLat),
+        sessionLong: Number(session.sessionLong),
+        allowedRadius: session.allowedRadius,
+        lateThresholdMinutes: lateMinutes,
+        status: session.status,
+      },
+      attendees,
+    };
+  }
 
   /**
    * 3. SINH VIÊN: Quét mã QR & Gửi GPS điểm danh (CORE CHỐNG GIAN LẬN KÉP)
    */
   async checkIn(studentUser: User, dto: CheckInDto) {
-            // Chỉ tài khoản vai trò Sinh viên mới được phép check-in
-            if (studentUser.role !== UserRole.STUDENT) {
-              throw new ForbiddenException('Chỉ tài khoản Sinh viên mới có quyền thực hiện điểm danh.');
-            }
+    // Chỉ tài khoản vai trò Sinh viên mới được phép check-in
+    if (studentUser.role !== UserRole.STUDENT) {
+      throw new ForbiddenException('Chỉ tài khoản Sinh viên mới có quyền thực hiện điểm danh.');
+    }
 
-            // 1. Chống spam: Dùng Distributed Lock trên Redis (khoảng cách 3s giữa các lần bấm)
-            const lockKey = `lock:checkin:${studentUser.id}:${dto.sessionId}`;
-            const acquired = await this.redisService.acquireLock(lockKey, 3);
-            if (!acquired) {
-              throw new BadRequestException('Thao tác quá nhanh. Vui lòng đợi trong giây lát!');
-            }
+    // 1. Chống spam: Dùng Distributed Lock trên Redis (khoảng cách 3s giữa các lần bấm)
+    const lockKey = `lock:checkin:${studentUser.id}:${dto.sessionId}`;
+    const acquired = await this.redisService.acquireLock(lockKey, 3);
+    if (!acquired) {
+      throw new BadRequestException('Thao tác quá nhanh. Vui lòng đợi trong giây lát!');
+    }
 
-            try {
-              // 2. Kiểm tra phiên điểm danh có đang MỞ hay không
-              const session = await this.sessionRepository.findOne({
-                where: { id: dto.sessionId },
-              });
-              if (!session) {
-                throw new NotFoundException('Phiên điểm danh không tồn tại.');
-              }
-              if (session.status !== SessionStatus.OPEN) {
-                throw new BadRequestException('Phiên điểm danh này đã kết thúc hoặc bị hủy.');
-              }
+    try {
+      // 2. Kiểm tra phiên điểm danh có đang MỞ hay không
+      const session = await this.sessionRepository.findOne({
+        where: { id: dto.sessionId },
+      });
+      if (!session) {
+        throw new NotFoundException('Phiên điểm danh không tồn tại.');
+      }
+      if (session.status !== SessionStatus.OPEN) {
+        throw new BadRequestException('Phiên điểm danh này đã kết thúc hoặc bị hủy.');
+      }
 
-              // 2.5. BẮT BUỘC GHI DANH LỚP: Kiểm tra sinh viên có nằm trong danh sách lớp không
-              const enrollment = await this.enrollmentRepository.findOne({
-                where: {
-                  classId: session.classId,
-                  studentId: studentUser.id,
-                  status: EnrollmentStatus.ENROLLED,
-                },
-              });
-              if (!enrollment) {
-                throw new ForbiddenException({
-                  statusCode: 403,
-                  error: 'NOT_ENROLLED',
-                  message: 'Bạn chưa đăng ký vào lớp học phần này. Vui lòng đăng ký lớp trước khi điểm danh!',
-                });
-              }
+      // 2.5. BẮT BUỘC GHI DANH LỚP: Kiểm tra sinh viên có nằm trong danh sách lớp không
+      const enrollment = await this.enrollmentRepository.findOne({
+        where: {
+          classId: session.classId,
+          studentId: studentUser.id,
+          status: EnrollmentStatus.ENROLLED,
+        },
+      });
+      if (!enrollment) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          error: 'NOT_ENROLLED',
+          message: 'Bạn chưa đăng ký vào lớp học phần này. Vui lòng đăng ký lớp trước khi điểm danh!',
+        });
+      }
 
-              // 3. BẪY GIAN LẬN LỚP 1: Kiểm tra QR Token trên Redis (chu kỳ 10s + cửa sổ trễ 5s = TTL 15s)
-              const isValidQr = await this.redisService.isValidQrToken(dto.sessionId, dto.qrToken);
-              if (!isValidQr) {
-                throw new BadRequestException(
-                  'Mã QR đã hết hạn hoặc không hợp lệ. Vui lòng quét lại mã QR mới hiển thị trên màn chiếu!',
-                );
-              }
+      // 3. BẪY GIAN LẬN LỚP 1: Kiểm tra QR Token trên Redis (chu kỳ 10s + cửa sổ trễ 5s = TTL 15s)
+      const isValidQr = await this.redisService.isValidQrToken(dto.sessionId, dto.qrToken);
+      if (!isValidQr) {
+        throw new BadRequestException(
+          'Mã QR đã hết hạn hoặc không hợp lệ. Vui lòng quét lại mã QR mới hiển thị trên màn chiếu!',
+        );
+      }
 
-              // 4. BẪY GIAN LẬN LỚP 2: Kiểm tra khoảng cách địa lý GPS Haversine (ép kiểu Number cho DECIMAL)
-              const distanceMeters = calculateHaversineDistance(
-                Number(session.sessionLat),
-                Number(session.sessionLong),
-                Number(dto.clientLat),
-                Number(dto.clientLong),
-              );
+      // 4. BẪY GIAN LẬN LỚP 2: Kiểm tra khoảng cách địa lý GPS Haversine (ép kiểu Number cho DECIMAL)
+      const distanceMeters = calculateHaversineDistance(
+        Number(session.sessionLat),
+        Number(session.sessionLong),
+        Number(dto.clientLat),
+        Number(dto.clientLong),
+      );
 
-              if (distanceMeters > session.allowedRadius) {
-                this.logger.warn(
-                  `CẢNH BÁO GIAN LẬN VỊ TRÍ: SV ${studentUser.studentCode} (${studentUser.fullName}) cách phòng học ${distanceMeters}m (Giới hạn: ${session.allowedRadius}m).`,
-                );
-                throw new ForbiddenException(
-                  `Vị trí của bạn đang cách phòng học ${distanceMeters} mét, vượt quá bán kính cho phép (${session.allowedRadius}m). Bạn phải có mặt trong phòng học để điểm danh!`,
-                );
-              }
+      if (distanceMeters > session.allowedRadius) {
+        this.logger.warn(
+          `CẢNH BÁO GIAN LẬN VỊ TRÍ: SV ${studentUser.studentCode} (${studentUser.fullName}) cách phòng học ${distanceMeters}m (Giới hạn: ${session.allowedRadius}m).`,
+        );
+        throw new ForbiddenException(
+          `Vị trí của bạn đang cách phòng học ${distanceMeters} mét, vượt quá bán kính cho phép (${session.allowedRadius}m). Bạn phải có mặt trong phòng học để điểm danh!`,
+        );
+      }
 
-              // 5. BẪY GIAN LẬN LỚP 3: Chống điểm danh trùng trong cùng 1 buổi
-              const existingRecord = await this.recordRepository.findOne({
-                where: {
-                  sessionId: dto.sessionId,
-                  studentId: studentUser.id,
-                },
-              });
-              if (existingRecord) {
-                throw new ConflictException('Bạn đã điểm danh thành công trong buổi học này rồi.');
-              }
+      // 5. BẪY GIAN LẬN LỚP 3: Chống điểm danh trùng trong cùng 1 buổi
+      const existingRecord = await this.recordRepository.findOne({
+        where: {
+          sessionId: dto.sessionId,
+          studentId: studentUser.id,
+        },
+      });
+      if (existingRecord) {
+        throw new ConflictException('Bạn đã điểm danh thành công trong buổi học này rồi.');
+      }
 
-              // 6. Tự động phân loại PRESENT / LATE theo ngưỡng phút của phiên (chuẩn múi giờ VN)
-              const elapsedMinutes = tinhSoPhutTre(session.startTime);
-              const lateThreshold = session.lateThresholdMinutes || 15;
-              const attendanceStatus =
-                elapsedMinutes > lateThreshold ? AttendanceStatus.LATE : AttendanceStatus.PRESENT;
+      // 6. Tự động phân loại PRESENT / LATE theo ngưỡng phút của phiên (chuẩn múi giờ VN)
+      const elapsedMinutes = tinhSoPhutTre(session.startTime);
+      const lateThreshold = session.lateThresholdMinutes || 15;
+      const attendanceStatus =
+        elapsedMinutes > lateThreshold ? AttendanceStatus.LATE : AttendanceStatus.PRESENT;
 
-              // 7. Ghi nhận kết quả điểm danh vào cơ sở dữ liệu
-              const record = this.recordRepository.create({
-                sessionId: dto.sessionId,
-                studentId: studentUser.id,
-                checkinTime: new Date(),
-                clientLat: dto.clientLat,
-                clientLong: dto.clientLong,
-                distanceMeters,
-                status: attendanceStatus,
-              });
+      // 7. Ghi nhận kết quả điểm danh vào cơ sở dữ liệu
+      const record = this.recordRepository.create({
+        sessionId: dto.sessionId,
+        studentId: studentUser.id,
+        checkinTime: new Date(),
+        clientLat: dto.clientLat,
+        clientLong: dto.clientLong,
+        distanceMeters,
+        status: attendanceStatus,
+      });
 
-              const savedRecord = await this.recordRepository.save(record);
-              this.logger.log(
-                `✅ ĐIỂM DANH THÀNH CÔNG (${attendanceStatus}): SV ${studentUser.studentCode} | Khoảng cách: ${distanceMeters}m`,
-              );
+      const savedRecord = await this.recordRepository.save(record);
+      this.logger.log(
+        `✅ ĐIỂM DANH THÀNH CÔNG (${attendanceStatus}): SV ${studentUser.studentCode} | Khoảng cách: ${distanceMeters}m`,
+      );
 
-              // 8. Bắn thông báo Realtime lên màn chiếu của Giảng viên qua WebSocket
-              this.attendanceGateway.notifyStudentCheckin(dto.sessionId, {
-                studentId: studentUser.id,
-                studentCode: studentUser.studentCode || '',
-                fullName: studentUser.fullName,
-                checkinTime: savedRecord.checkinTime,
-                distanceMeters,
-                status: savedRecord.status,
-              });
+      // 8. Bắn thông báo Realtime lên màn chiếu của Giảng viên qua WebSocket
+      this.attendanceGateway.notifyStudentCheckin(dto.sessionId, {
+        studentId: studentUser.id,
+        studentCode: studentUser.studentCode || '',
+        fullName: studentUser.fullName,
+        checkinTime: savedRecord.checkinTime,
+        distanceMeters,
+        status: savedRecord.status,
+      });
 
-              return {
-                success: true,
-                message:
-                  attendanceStatus === AttendanceStatus.LATE
-                    ? 'Điểm danh thành công (Đi muộn)!'
-                    : 'Điểm danh thành công!',
-                record: {
-                  id: savedRecord.id,
-                  checkinTime: savedRecord.checkinTime,
-                  distanceMeters,
-                  status: savedRecord.status,
-                },
-              };
-            } finally {
-              // Giải phóng khóa Redis
-              await this.redisService.releaseLock(lockKey);
-            }
-          }
+      return {
+        success: true,
+        message:
+          attendanceStatus === AttendanceStatus.LATE
+            ? 'Điểm danh thành công (Đi muộn)!'
+            : 'Điểm danh thành công!',
+        record: {
+          id: savedRecord.id,
+          checkinTime: savedRecord.checkinTime,
+          distanceMeters,
+          status: savedRecord.status,
+        },
+      };
+    } finally {
+      // Giải phóng khóa Redis
+      await this.redisService.releaseLock(lockKey);
+    }
+  }
 
   /**
    * 4. Lấy chi tiết phiên điểm danh và danh sách sinh viên có mặt
    */
   async getSessionDetails(sessionId: string) {
-            const session = await this.sessionRepository.findOne({
-              where: { id: sessionId },
-              relations: { classroom: true, records: { student: true } },
-            });
+    const session = await this.sessionRepository.findOne({
+      where: { id: sessionId },
+      relations: { classroom: true, records: { student: true } },
+    });
 
-            if (!session) {
-              throw new NotFoundException('Không tìm thấy phiên điểm danh.');
-            }
+    if (!session) {
+      throw new NotFoundException('Không tìm thấy phiên điểm danh.');
+    }
 
-            return {
-              session: {
-                id: session.id,
-                className: session.classroom.name,
-                roomCode: session.classroom.roomCode,
-                sessionNumber: session.sessionNumber,
-                status: session.status,
-                startTime: session.startTime,
-                endTime: session.endTime,
-                sessionLat: session.sessionLat,
-                sessionLong: session.sessionLong,
-                allowedRadius: session.allowedRadius,
-              },
-              totalPresent: session.records?.length || 0,
-              attendees:
-                session.records?.map((rec) => ({
-                  studentId: rec.studentId,
-                  studentCode: rec.student?.studentCode,
-                  fullName: rec.student?.fullName,
-                  checkinTime: rec.checkinTime,
-                  distanceMeters: rec.distanceMeters,
-                  status: rec.status,
-                })) || [],
-            };
-          }
+    return {
+      session: {
+        id: session.id,
+        className: session.classroom.name,
+        roomCode: session.classroom.roomCode,
+        sessionNumber: session.sessionNumber,
+        status: session.status,
+        startTime: session.startTime,
+        endTime: session.endTime,
+        sessionLat: session.sessionLat,
+        sessionLong: session.sessionLong,
+        allowedRadius: session.allowedRadius,
+      },
+      totalPresent: session.records?.length || 0,
+      attendees:
+        session.records?.map((rec) => ({
+          studentId: rec.studentId,
+          studentCode: rec.student?.studentCode,
+          fullName: rec.student?.fullName,
+          checkinTime: rec.checkinTime,
+          distanceMeters: rec.distanceMeters,
+          status: rec.status,
+        })) || [],
+    };
+  }
 
   /**
    * Giải quyết hồ sơ học tập (Văn bằng chính hoặc Song bằng / VB2) để lọc lớp chính xác
@@ -708,78 +777,78 @@ export class AttendanceService {
     }
 
     const cleanCode = dto.studentCode.trim().toUpperCase();
-      let student = await this.userRepository.findOne({
-        where: { studentCode: cleanCode },
+    let student = await this.userRepository.findOne({
+      where: { studentCode: cleanCode },
+    });
+    if (!student) {
+      const enroll = await this.enrollmentRepository.findOne({
+        where: { classId: session.classId, studentCode: cleanCode },
+        relations: { student: true },
       });
-      if(!student) {
-        const enroll = await this.enrollmentRepository.findOne({
-          where: { classId: session.classId, studentCode: cleanCode },
-          relations: { student: true },
-        });
-        student = enroll?.student || null;
-      }
-    if(!student) {
-        throw new NotFoundException(
-          `Không tìm thấy sinh viên đã liên kết Zalo với MSSV "${cleanCode}".`,
-        );
-      }
+      student = enroll?.student || null;
+    }
+    if (!student) {
+      throw new NotFoundException(
+        `Không tìm thấy sinh viên đã liên kết Zalo với MSSV "${cleanCode}".`,
+      );
+    }
 
     const targetStatus =
-        dto.status ||
-        (session.status === SessionStatus.CLOSED
-          ? AttendanceStatus.LATE
-          : AttendanceStatus.PRESENT);
+      dto.status ||
+      (session.status === SessionStatus.CLOSED
+        ? AttendanceStatus.LATE
+        : AttendanceStatus.PRESENT);
 
-      const existing = await this.recordRepository.findOne({
-        where: { sessionId: session.id, studentId: student.id },
-      });
+    const existing = await this.recordRepository.findOne({
+      where: { sessionId: session.id, studentId: student.id },
+    });
 
-      let saved: AttendanceRecord;
-      if(existing) {
-        if (existing.status === AttendanceStatus.ABSENT || existing.status !== targetStatus) {
-          existing.status = targetStatus;
-          existing.checkinTime = new Date();
-          saved = await this.recordRepository.save(existing);
-        } else {
-          throw new ConflictException(
-            `Sinh viên ${cleanCode} đã được ghi nhận ${existing.status} trong buổi này.`,
-          );
-        }
+    let saved: AttendanceRecord;
+    if (existing) {
+      if (existing.status === AttendanceStatus.ABSENT || existing.status !== targetStatus) {
+        existing.status = targetStatus;
+        existing.checkinTime = new Date();
+        saved = await this.recordRepository.save(existing);
       } else {
-        const record = this.recordRepository.create({
-          sessionId: session.id,
-          studentId: student.id,
-          checkinTime: new Date(),
-          clientLat: Number(session.sessionLat),
-          clientLong: Number(session.sessionLong),
-          distanceMeters: 0,
-          status: targetStatus,
-        });
-        saved = await this.recordRepository.save(record);
+        throw new ConflictException(
+          `Sinh viên ${cleanCode} đã được ghi nhận ${existing.status} trong buổi này.`,
+        );
       }
+    } else {
+      const record = this.recordRepository.create({
+        sessionId: session.id,
+        studentId: student.id,
+        checkinTime: new Date(),
+        clientLat: Number(session.sessionLat),
+        clientLong: Number(session.sessionLong),
+        distanceMeters: 0,
+        status: targetStatus,
+      });
+      saved = await this.recordRepository.save(record);
+    }
 
-      this.attendanceGateway.notifyStudentCheckin(session.id, {
+    this.attendanceGateway.notifyStudentCheckin(session.id, {
+      studentId: student.id,
+      studentCode: cleanCode,
+      fullName: student.fullName,
+      checkinTime: saved.checkinTime,
+      distanceMeters: 0,
+      status: saved.status,
+    });
+
+    return {
+      message:
+        saved.status === AttendanceStatus.LATE
+          ? `Đã ghi nhận điểm danh muộn cho SV ${student.fullName} (${cleanCode}).`
+          : `Đã điểm danh tay thành công cho SV ${student.fullName} (${cleanCode}).`,
+      record: {
         studentId: student.id,
         studentCode: cleanCode,
         fullName: student.fullName,
         checkinTime: saved.checkinTime,
         distanceMeters: 0,
         status: saved.status,
-      });
-
-      return {
-        message:
-          saved.status === AttendanceStatus.LATE
-            ? `Đã ghi nhận điểm danh muộn cho SV ${student.fullName} (${cleanCode}).`
-            : `Đã điểm danh tay thành công cho SV ${student.fullName} (${cleanCode}).`,
-        record: {
-          studentId: student.id,
-          studentCode: cleanCode,
-          fullName: student.fullName,
-          checkinTime: saved.checkinTime,
-          distanceMeters: 0,
-          status: saved.status,
-        },
-      };
-    }
+      },
+    };
+  }
 }
