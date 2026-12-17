@@ -19,6 +19,7 @@ import {
   userAtom,
 } from '@/state/auth.state';
 import apiService from '@/services/api.service';
+import { clearAllLeaveDrafts } from '@/services/leave-draft.service';
 import { SearchableSelectSheet } from '@/components/searchable-select-sheet';
 
 export default function ProfilePage() {
@@ -287,6 +288,7 @@ export default function ProfilePage() {
 
   const handleLogout = () => {
     localStorage.removeItem('zattend_access_token');
+    clearAllLeaveDrafts();
     setAccessToken(null);
     setUser(null);
     setMyClasses([]);

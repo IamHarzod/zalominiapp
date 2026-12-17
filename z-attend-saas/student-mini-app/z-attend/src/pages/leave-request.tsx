@@ -10,12 +10,21 @@ import {
   Text,
   useSnackbar,
 } from 'zmp-ui';
-import { useAtom } from 'jotai';
-import { myClassesAtom } from '@/state/auth.state';
+import { useAtom, useAtomValue } from 'jotai';
+import { myClassesAtom, userAtom } from '@/state/auth.state';
 import apiService from '@/services/api.service';
+import {
+  clearLeaveDraft,
+  loadLeaveDraft,
+  saveLeaveDraft,
+} from '@/services/leave-draft.service';
 import { SearchableSelectSheet } from '@/components/searchable-select-sheet';
 
 const leaveDateFormatter = new Intl.DateTimeFormat('vi-VN');
+const draftTimeFormatter = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 function formatLeaveDateDisplay(value?: string | null): string {
   if (!value) return 'Chưa rõ ngày';
@@ -31,6 +40,14 @@ function formatLocalIsoDate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+function parseLocalIsoDate(iso?: string | null): Date {
+  if (!iso) return new Date();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!match) return new Date();
+  const parsed = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+}
+
 function getInitialSegment(): 'create' | 'list' {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -41,10 +58,24 @@ function getInitialSegment(): 'create' | 'list' {
 }
 
 export default function LeaveRequestPage() {
+  const user = useAtomValue(userAtom);
+  const userId = user?.id ?? null;
   const [classes, setClasses] = useAtom(myClassesAtom);
-  const [classId, setClassId] = useState(classes[0]?.id || '');
-  const [leaveDate, setLeaveDate] = useState<Date>(new Date());
-  const [reasonText, setReasonText] = useState('');
+
+  const initialDraft = useMemo(() => loadLeaveDraft(userId), [userId]);
+
+  const [classId, setClassId] = useState(
+    () => initialDraft?.classId || classes[0]?.id || '',
+  );
+  const [leaveDate, setLeaveDate] = useState<Date>(() =>
+    initialDraft?.leaveDate ? parseLocalIsoDate(initialDraft.leaveDate) : new Date(),
+  );
+  const [reasonText, setReasonText] = useState(
+    () => initialDraft?.reasonText || '',
+  );
+  const [restoredDraftAt, setRestoredDraftAt] = useState<number | null>(
+    () => initialDraft?.savedAt ?? null,
+  );
   const [evidenceImage, setEvidenceImage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loadingList, setLoadingList] = useState(true);
@@ -63,8 +94,69 @@ export default function LeaveRequestPage() {
   const evidenceBoxRef = useRef<HTMLDivElement | null>(null);
   const createTabRef = useRef<HTMLButtonElement | null>(null);
   const listTabRef = useRef<HTMLButtonElement | null>(null);
+  const hasUserEditedRef = useRef(false);
+  const latestFormRef = useRef({ classId, leaveDate, reasonText });
+  latestFormRef.current = { classId, leaveDate, reasonText };
 
   const { openSnackbar } = useSnackbar();
+
+  // Auto-save bản nháp (debounce 300ms) và flush ngay khi unmount/chuyển tab
+  useEffect(() => {
+    if (!userId || !hasUserEditedRef.current) return;
+    const todayIso = formatLocalIsoDate(new Date());
+    const dateIso = formatLocalIsoDate(leaveDate);
+    const hasMeaningfulContent =
+      reasonText.trim().length > 0 || dateIso !== todayIso;
+
+    const timer = window.setTimeout(() => {
+      if (hasMeaningfulContent) {
+        saveLeaveDraft(userId, { classId, leaveDate: dateIso, reasonText });
+      } else {
+        clearLeaveDraft(userId);
+        setRestoredDraftAt(null);
+      }
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [userId, classId, leaveDate, reasonText]);
+
+  useEffect(() => {
+    return () => {
+      if (!userId || !hasUserEditedRef.current) return;
+      const {
+        classId: latestClassId,
+        leaveDate: latestDate,
+        reasonText: latestReason,
+      } = latestFormRef.current;
+      const todayIso = formatLocalIsoDate(new Date());
+      const dateIso = formatLocalIsoDate(latestDate);
+      if (latestReason.trim().length > 0 || dateIso !== todayIso) {
+        saveLeaveDraft(userId, {
+          classId: latestClassId,
+          leaveDate: dateIso,
+          reasonText: latestReason,
+        });
+      } else {
+        clearLeaveDraft(userId);
+      }
+    };
+  }, [userId]);
+
+  const handleClearDraft = () => {
+    hasUserEditedRef.current = false;
+    clearLeaveDraft(userId);
+    setRestoredDraftAt(null);
+    setClassId(classes[0]?.id || '');
+    setLeaveDate(new Date());
+    setReasonText('');
+    setEvidenceImage(null);
+    setFormErrors({});
+    openSnackbar({
+      text: 'Đã xóa bản nháp.',
+      type: 'info',
+      duration: 2500,
+    });
+  };
 
   const handleSegmentChange = (next: 'create' | 'list') => {
     setActiveSegment(next);
@@ -102,8 +194,10 @@ export default function LeaveRequestPage() {
       ]);
       const clsList = clsRes.data.data || [];
       setClasses(clsList);
-      if (clsList.length > 0 && !classId) {
-        setClassId(clsList[0].id);
+      if (clsList.length > 0) {
+        setClassId((prev) =>
+          prev && clsList.some((c: any) => c.id === prev) ? prev : clsList[0].id,
+        );
       }
       setRequests(reqRes.data.data || []);
     } catch {
@@ -216,7 +310,11 @@ export default function LeaveRequestPage() {
         imageBase64: evidenceImage.startsWith('data:') ? evidenceImage : '',
       });
 
+      hasUserEditedRef.current = false;
+      clearLeaveDraft(userId);
+      setRestoredDraftAt(null);
       setReasonText('');
+      setLeaveDate(new Date());
       setEvidenceImage(null);
       await fetchInitData();
       handleSegmentChange('list');
@@ -335,6 +433,37 @@ export default function LeaveRequestPage() {
             aria-labelledby="leave-tab-create"
             className="zattend-tab-enter mt-4 space-y-4 border-y border-slate-200 bg-white p-4"
           >
+            {restoredDraftAt !== null && (
+              <Box
+                role="status"
+                aria-live="polite"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#0068ff]/20 bg-[#0068ff]/[0.06] px-3.5 py-2.5"
+              >
+                <Box className="flex min-w-0 items-center gap-2">
+                  <Icon
+                    icon="zi-note"
+                    size={16}
+                    aria-hidden="true"
+                    className="flex-shrink-0 text-[#0068ff]"
+                  />
+                  <Text className="truncate text-[13px] font-medium text-slate-800">
+                    Đã khôi phục bản nháp (lưu lúc{' '}
+                    <span className="tabular-nums">
+                      {draftTimeFormatter.format(new Date(restoredDraftAt))}
+                    </span>
+                    )
+                  </Text>
+                </Box>
+                <button
+                  type="button"
+                  onClick={handleClearDraft}
+                  className="flex-shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50 active:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                >
+                  Xóa nháp
+                </button>
+              </Box>
+            )}
+
             <div ref={classBoxRef}>
                 <SearchableSelectSheet
                 label="Môn học xin nghỉ"
@@ -342,6 +471,7 @@ export default function LeaveRequestPage() {
                 value={classId}
                 options={classOptions}
                 onChange={(val) => {
+                  hasUserEditedRef.current = true;
                   setClassId(val);
                   setFormErrors((prev) => ({ ...prev, classId: undefined }));
                 }}
@@ -356,7 +486,10 @@ export default function LeaveRequestPage() {
             <DatePicker
               label="Ngày xin nghỉ"
               value={leaveDate}
-              onChange={(date) => setLeaveDate(date)}
+              onChange={(date) => {
+                hasUserEditedRef.current = true;
+                setLeaveDate(date);
+              }}
               mask
               maskClosable
               dateFormat="dd/mm/yyyy"
@@ -371,6 +504,7 @@ export default function LeaveRequestPage() {
                 placeholder="Ví dụ: Em bị sốt siêu vi, có giấy khám bệnh của bệnh viện…"
                 value={reasonText}
                 onChange={(e) => {
+                  hasUserEditedRef.current = true;
                   setReasonText(e.target.value);
                   if (e.target.value.trim()) {
                     setFormErrors((prev) => ({
