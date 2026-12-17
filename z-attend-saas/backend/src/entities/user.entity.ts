@@ -34,8 +34,8 @@ export class User {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 100, unique: true, name: 'zalo_user_id' })
-  zaloUserId: string;
+  @Column({ type: 'varchar', length: 100, unique: true, nullable: true, name: 'zalo_user_id' })
+  zaloUserId: string | null;
 
   // Không đặt unique toàn cục vì 2 trường khác nhau có thể trùng MSSV;
   // ràng buộc UNIQUE(truong_hoc_id, ma_sinh_vien) được bảo vệ ở bảng ho_so_sinh_vien
@@ -44,6 +44,36 @@ export class User {
 
   @Column({ type: 'varchar', length: 20, unique: true, nullable: true, name: 'phone_number' })
   phoneNumber: string | null;
+
+  @Column({ type: 'varchar', length: 150, unique: true, nullable: true, name: 'email' })
+  email: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    select: false,
+    name: 'password_hash',
+  })
+  passwordHash: string | null;
+
+  @Column({ type: 'varchar', length: 150, unique: true, nullable: true, name: 'email' })
+  email: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    select: false,
+    name: 'password_hash',
+  })
+  passwordHash: string | null;
+
+  @Column({ type: 'varchar', length: 50, nullable: true, name: 'lecturer_code' })
+  lecturerCode: string | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true, name: 'verification_note' })
+  verificationNote: string | null;
 
   @Column({ type: 'varchar', length: 150, name: 'full_name' })
   fullName: string;

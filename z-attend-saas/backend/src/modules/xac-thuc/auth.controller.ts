@@ -4,6 +4,7 @@ import {
   Get,
   Patch,
   Param,
+  Query,
   Body,
   UseGuards,
   HttpCode,
@@ -13,9 +14,20 @@ import { AuthService } from './auth.service';
 import { ZaloLoginDto } from './dto/zalo-login.dto';
 import { BindStudentProfileDto } from './dto/bind-student-profile.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { DangNhapGiangVienDto } from './dto/dang-nhap-giang-vien.dto';
+import { DangKyGiangVienDto } from './dto/dang-ky-giang-vien.dto';
+import { TaoGiangVienAdminDto } from './dto/tao-giang-vien-admin.dto';
+import {
+  CapNhatTrangThaiGiangVienDto,
+  DatLaiMatKhauAdminDto,
+  DoiMatKhauDto,
+  LienKetZaloDto,
+} from './dto/quan-ly-giang-vien.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { PhanQuyenGuard } from './guards/phan-quyen.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
-import { User } from '../../entities';
+import { VaiTro } from './decorators/vai-tro.decorator';
+import { User, UserRole, UserStatus } from '../../entities';
 
 @Controller('api/v1/auth')
 export class AuthController {
@@ -88,13 +100,145 @@ export class AuthController {
   }
 
   /**
-   * 4. API Dev Mode: Đăng nhập nhanh Giảng viên cho Web Dashboard
-   * POST /api/v1/auth/dev-lecturer-login
+   * 4.1. GIẢNG VIÊN / ADMIN: Đăng nhập bằng Email hoặc SĐT + Mật khẩu
+   * POST /api/v1/auth/lecturer/login
    */
-  @Post('dev-lecturer-login')
+  @Post('lecturer/login')
   @HttpCode(HttpStatus.OK)
-  async devLecturerLogin() {
-    const result = await this.authService.devLecturerLogin();
+  async loginLecturer(@Body() dto: DangNhapGiangVienDto) {
+    const result = await this.authService.loginLecturer(dto);
+    return {
+      statusCode: HttpStatus.OK,
+      data: result,
+    };
+  }
+
+  /**
+   * 4.2. GIẢNG VIÊN: Tự đăng ký tài khoản (mặc định PENDING chờ Admin duyệt)
+   * POST /api/v1/auth/lecturer/register
+   */
+  @Post('lecturer/register')
+  @HttpCode(HttpStatus.CREATED)
+  async registerLecturer(@Body() dto: DangKyGiangVienDto) {
+    const result = await this.authService.registerLecturer(dto);
+    return {
+      statusCode: HttpStatus.CREATED,
+      data: result,
+    };
+  }
+
+  /**
+   * 4.3. GIẢNG VIÊN / ADMIN: Đổi mật khẩu cá nhân
+   * PATCH /api/v1/auth/change-password
+   */
+  @Patch('change-password')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @CurrentUser('id') userId: string,
+    @Body() dto: DoiMatKhauDto,
+  ) {
+    const result = await this.authService.changePassword(userId, dto);
+    return {
+      statusCode: HttpStatus.OK,
+      data: result,
+    };
+  }
+
+  /**
+   * 4.4. GIẢNG VIÊN / ADMIN: Liên kết hoặc gỡ liên kết ID Zalo tùy chọn
+   * PATCH /api/v1/auth/link-zalo
+   */
+  @Patch('link-zalo')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async linkZalo(
+    @CurrentUser('id') userId: string,
+    @Body() dto: LienKetZaloDto,
+  ) {
+    const result = await this.authService.linkZalo(userId, dto);
+    return {
+      statusCode: HttpStatus.OK,
+      data: result,
+    };
+  }
+
+  /**
+   * 4.5. ADMIN: Lấy danh sách tài khoản Giảng viên & Quản trị viên
+   * GET /api/v1/auth/admin/lecturers?status=PENDING|ACTIVE|SUSPENDED
+   */
+  @Get('admin/lecturers')
+  @UseGuards(JwtAuthGuard, PhanQuyenGuard)
+  @VaiTro(UserRole.ADMIN)
+  async layDanhSachGiangVien(@Query('status') status?: UserStatus) {
+    const result = await this.authService.layDanhSachGiangVienAdmin(status);
+    return {
+      statusCode: HttpStatus.OK,
+      data: result,
+    };
+  }
+
+  /**
+   * 4.6. ADMIN: Tạo trực tiếp tài khoản Giảng viên (hoặc Admin)
+   * POST /api/v1/auth/admin/lecturers
+   */
+  @Post('admin/lecturers')
+  @UseGuards(JwtAuthGuard, PhanQuyenGuard)
+  @VaiTro(UserRole.ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  async taoGiangVienBoiAdmin(
+    @CurrentUser() adminUser: User,
+    @Body() dto: TaoGiangVienAdminDto,
+  ) {
+    const result = await this.authService.taoGiangVienBoiAdmin(adminUser, dto);
+    return {
+      statusCode: HttpStatus.CREATED,
+      data: result,
+    };
+  }
+
+  /**
+   * 4.7. ADMIN: Phê duyệt / Tạm khóa tài khoản Giảng viên
+   * PATCH /api/v1/auth/admin/lecturers/:id/status
+   */
+  @Patch('admin/lecturers/:id/status')
+  @UseGuards(JwtAuthGuard, PhanQuyenGuard)
+  @VaiTro(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async capNhatTrangThaiGiangVien(
+    @CurrentUser() adminUser: User,
+    @Param('id') targetId: string,
+    @Body() dto: CapNhatTrangThaiGiangVienDto,
+  ) {
+    const result = await this.authService.capNhatTrangThaiGiangVien(
+      adminUser,
+      targetId,
+      dto.status,
+    );
+    return {
+      statusCode: HttpStatus.OK,
+      data: result,
+    };
+  }
+
+  /**
+   * 4.8. ADMIN: Cấp lại mật khẩu tạm cho Giảng viên
+   * PATCH /api/v1/auth/admin/lecturers/:id/reset-password
+   */
+  @Patch('admin/lecturers/:id/reset-password')
+  @UseGuards(JwtAuthGuard, PhanQuyenGuard)
+  @VaiTro(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async datLaiMatKhauBoiAdmin(
+    @CurrentUser() adminUser: User,
+    @Param('id') targetId: string,
+    @Body() dto: DatLaiMatKhauAdminDto,
+  ) {
+    const result = await this.authService.datLaiMatKhauBoiAdmin(
+      adminUser,
+      targetId,
+      dto.newPassword,
+    );
     return {
       statusCode: HttpStatus.OK,
       data: result,
