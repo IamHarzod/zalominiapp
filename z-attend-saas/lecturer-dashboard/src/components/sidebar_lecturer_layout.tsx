@@ -11,6 +11,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
+  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -68,6 +69,11 @@ export const THONG_TIN_TRANG: Record<MaModule, ThongTinModule> = {
     ten: 'Trường & Khoa',
     moTaNgan: 'Danh mục chuẩn hóa Trường đại học và Khoa / Bộ môn',
   },
+  'giang-vien': {
+    ma: 'giang-vien',
+    ten: 'Quản lý Giảng viên',
+    moTaNgan: 'Phê duyệt đăng ký mới, cấp tài khoản và quản lý quyền truy cập',
+  },
   'ca-nhan': {
     ma: 'ca-nhan',
     ten: 'Hồ sơ cá nhân',
@@ -75,45 +81,67 @@ export const THONG_TIN_TRANG: Record<MaModule, ThongTinModule> = {
   },
 };
 
-const NHOM_DIEU_HUONG: Array<{
-  tieuDe: string;
-  muc: Array<{
-    ma: MaModule;
-    nhan: string;
-    icon: React.ComponentType<{ size?: number; className?: string }>;
-  }>;
-}> = [
+  const NHOM_DIEU_HUONG_QUAN_TRI: Array<{
+    tieuDe: string;
+    muc: Array<{
+      ma: MaModule;
+      nhan: string;
+      icon: React.ComponentType<{ size?: number; className?: string }>;
+    }>;
+  }> = [
   {
-    tieuDe: 'Giảng dạy',
-    muc: [
-      { ma: 'trang-chu', nhan: 'Tổng quan', icon: LayoutDashboard },
-      { ma: 'diem-danh', nhan: 'Điểm danh QR', icon: CheckCircle2 },
-      { ma: 'lich-day', nhan: 'Lịch dạy', icon: CalendarDays },
-      { ma: 'hoc-bu', nhan: 'Học bù', icon: RotateCcw },
-    ],
+  tieuDe: 'Quản trị hệ thống',
+  muc: [
+  { ma: 'giang-vien', nhan: 'Quản lý Giảng viên', icon: ShieldCheck },
+  { ma: 'truong-khoa', nhan: 'Trường & Khoa', icon: GraduationCap },
+  ],
+  },
+  ];
+
+  const NHOM_DIEU_HUONG_GIANG_DAY: Array<{
+    tieuDe: string;
+    muc: Array<{
+      ma: MaModule;
+      nhan: string;
+      icon: React.ComponentType<{ size?: number; className?: string }>;
+    }>;
+  }> = [
+  {
+  tieuDe: 'Giảng dạy',
+  muc: [
+  { ma: 'trang-chu', nhan: 'Tổng quan', icon: LayoutDashboard },
+  { ma: 'diem-danh', nhan: 'Điểm danh QR', icon: CheckCircle2 },
+  { ma: 'lich-day', nhan: 'Lịch dạy', icon: CalendarDays },
+  { ma: 'hoc-bu', nhan: 'Học bù', icon: RotateCcw },
+  ],
   },
   {
-    tieuDe: 'Quản lý đào tạo',
-    muc: [
-      { ma: 'lop-hoc', nhan: 'Lớp học', icon: ClipboardList },
-      { ma: 'hoc-vien', nhan: 'Học viên', icon: Users },
-      { ma: 'don-phep', nhan: 'Đơn xin nghỉ', icon: FileCheck2 },
-    ],
+  tieuDe: 'Quản lý đào tạo',
+  muc: [
+  { ma: 'lop-hoc', nhan: 'Lớp học', icon: ClipboardList },
+  { ma: 'hoc-vien', nhan: 'Học viên', icon: Users },
+  { ma: 'don-phep', nhan: 'Đơn xin nghỉ', icon: FileCheck2 },
+  ],
   },
   {
-    tieuDe: 'Tổ chức & Hệ thống',
-    muc: [
-      { ma: 'co-so', nhan: 'Cơ sở dạy học', icon: Building2 },
-      { ma: 'truong-khoa', nhan: 'Trường & Khoa', icon: GraduationCap },
-    ],
+  tieuDe: 'Tổ chức & Hệ thống',
+  muc: [
+  { ma: 'co-so', nhan: 'Cơ sở dạy học', icon: Building2 },
+  { ma: 'truong-khoa', nhan: 'Trường & Khoa', icon: GraduationCap },
+  ],
   },
-];
+  ];
+
+export type KhongGianLamViec = 'quan-tri' | 'giang-day';
 
 interface SidebarLecturerLayoutProps {
   moduleHienTai: MaModule;
   thuGon: boolean;
   moTrenMobile: boolean;
   tenTruong?: string | null;
+  laAdmin?: boolean;
+  khongGian?: KhongGianLamViec;
+  onDoiKhongGian?: (kg: KhongGianLamViec) => void;
   onChonModule: (ma: MaModule) => void;
   onToggleThuGon: () => void;
   onDongMobile: () => void;
@@ -125,25 +153,32 @@ export const SidebarLecturerLayout: React.FC<SidebarLecturerLayoutProps> = React
   thuGon,
   moTrenMobile,
   tenTruong,
+  laAdmin = false,
+  khongGian = 'giang-day',
+  onDoiKhongGian,
   onChonModule,
   onToggleThuGon,
   onDongMobile,
   onDangXuat,
 }) => {
+  const danhSachNhom =
+    laAdmin && khongGian === 'quan-tri'
+      ? NHOM_DIEU_HUONG_QUAN_TRI
+      : NHOM_DIEU_HUONG_GIANG_DAY;
+
   const renderNoiDung = (laMobileDrawer: boolean) => {
     const dangThuGon = !laMobileDrawer && thuGon;
     return (
       <div className="flex h-full flex-col bg-[#fbfcfd]">
         {/* Header logo */}
         <div
-          className={`flex h-14 flex-shrink-0 items-center border-b border-slate-200/80 px-4 ${
-            dangThuGon ? 'justify-center' : 'justify-between'
-          }`}
+          className={`flex h-14 flex-shrink-0 items-center border-b border-slate-200/80 px-4 ${dangThuGon ? 'justify-center' : 'justify-between'
+            }`}
         >
           <button
             type="button"
             onClick={() => {
-              onChonModule('trang-chu');
+              onChonModule(laAdmin && khongGian === 'quan-tri' ? 'giang-vien' : 'trang-chu');
               if (laMobileDrawer) onDongMobile();
             }}
             className="flex items-center gap-2.5 focus-visible:outline-none"
@@ -157,7 +192,11 @@ export const SidebarLecturerLayout: React.FC<SidebarLecturerLayoutProps> = React
                   Z-Attend
                 </span>
                 <span className="block text-[11px] text-slate-500">
-                  Giảng viên
+                  {laAdmin
+                    ? khongGian === 'quan-tri'
+                      ? 'Quản trị hệ thống'
+                      : 'Admin · Giảng dạy'
+                    : 'Giảng viên'}
                 </span>
               </div>
             )}
@@ -175,51 +214,85 @@ export const SidebarLecturerLayout: React.FC<SidebarLecturerLayoutProps> = React
           )}
         </div>
 
-        {/* Danh sách 3 nhóm điều hướng */}
+        {/* Bộ chuyển không gian Quản trị / Giảng dạy dành riêng cho Admin */}
+        {laAdmin && !dangThuGon && onDoiKhongGian && (
+          <div className="border-b border-slate-200/80 px-3 py-2.5">
+            <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => {
+                  onDoiKhongGian('quan-tri');
+                  if (laMobileDrawer) onDongMobile();
+                }}
+                className={`rounded-md py-1.5 transition-colors ${khongGian === 'quan-tri'
+                    ? 'bg-white text-[#0068ff] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                  }`}
+              >
+                Quản trị
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDoiKhongGian('giang-day');
+                  if (laMobileDrawer) onDongMobile();
+                }}
+                className={`rounded-md py-1.5 transition-colors ${khongGian === 'giang-day'
+                    ? 'bg-white text-[#0068ff] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                  }`}
+              >
+                Giảng dạy
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Danh sách nhóm điều hướng theo không gian vai trò */}
         <nav
           aria-label="Menu chức năng chính"
           className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
         >
-          {NHOM_DIEU_HUONG.map((nhom) => (
-            <div key={nhom.tieuDe}>
-              {!dangThuGon && (
-                <p className="mb-1.5 px-2.5 text-xs font-medium text-slate-400">
-                  {nhom.tieuDe}
-                </p>
-              )}
-              <div className="space-y-0.5">
-                {nhom.muc.map((item) => {
-                  const IconComp = item.icon;
-                  const dangChon = moduleHienTai === item.ma;
-                  return (
-                    <button
-                      key={item.ma}
-                      type="button"
-                      title={dangThuGon ? item.nhan : undefined}
-                      onClick={() => {
-                        onChonModule(item.ma);
-                        if (laMobileDrawer) onDongMobile();
-                      }}
-                      aria-current={dangChon ? 'page' : undefined}
-                      className={`relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] ${
-                        dangThuGon ? 'justify-center' : ''
-                      } ${
-                        dangChon
-                          ? 'bg-[#0068ff]/[0.08] font-semibold text-[#0068ff]'
-                          : 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900'
-                      }`}
-                    >
-                      <IconComp
-                        size={17}
-                        className={dangChon ? 'text-[#0068ff]' : 'text-slate-400'}
-                      />
-                      {!dangThuGon && <span className="truncate">{item.nhan}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+            {
+              danhSachNhom.map((nhom) => (
+                <div key={nhom.tieuDe}>
+                  {!dangThuGon && (
+                    <p className="mb-1.5 px-2.5 text-xs font-medium text-slate-400">
+                      {nhom.tieuDe}
+                    </p>
+                  )}
+                  <div className="space-y-0.5">
+                    {nhom.muc.map((item) => {
+                      const IconComp = item.icon;
+                      const dangChon = moduleHienTai === item.ma;
+                      return (
+                        <button
+                          key={item.ma}
+                          type="button"
+                          title={dangThuGon ? item.nhan : undefined}
+                          onClick={() => {
+                            onChonModule(item.ma);
+                            if (laMobileDrawer) onDongMobile();
+                          }}
+                          aria-current={dangChon ? 'page' : undefined}
+                          className={`relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068ff] ${dangThuGon ? 'justify-center' : ''
+                            } ${dangChon
+                              ? 'bg-[#0068ff]/[0.08] font-semibold text-[#0068ff]'
+                              : 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900'
+                            }`}
+                        >
+                          <IconComp
+                            size={17}
+                            className={dangChon ? 'text-[#0068ff]' : 'text-slate-400'}
+                          />
+                          {!dangThuGon && <span className="truncate">{item.nhan}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))
+            }
         </nav>
 
         {/* Chân Sidebar: Trường công tác + Thu gọn + Đăng xuất */}
@@ -249,9 +322,8 @@ export const SidebarLecturerLayout: React.FC<SidebarLecturerLayoutProps> = React
               type="button"
               onClick={onDangXuat}
               title="Đăng xuất"
-              className={`flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 ${
-                laMobileDrawer ? 'w-full' : ''
-              }`}
+              className={`flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 ${laMobileDrawer ? 'w-full' : ''
+                }`}
             >
               <LogOut size={15} />
               {laMobileDrawer && <span>Đăng xuất</span>}
@@ -266,9 +338,8 @@ export const SidebarLecturerLayout: React.FC<SidebarLecturerLayoutProps> = React
     <>
       {/* Desktop fixed left sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 hidden border-r border-slate-200 transition-[width] duration-200 md:block ${
-          thuGon ? 'w-[72px]' : 'w-64'
-        }`}
+        className={`fixed inset-y-0 left-0 z-30 hidden border-r border-slate-200 transition-[width] duration-200 md:block ${thuGon ? 'w-[72px]' : 'w-64'
+          }`}
       >
         {renderNoiDung(false)}
       </aside>

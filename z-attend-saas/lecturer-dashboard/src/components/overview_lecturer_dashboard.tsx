@@ -24,6 +24,7 @@ export type MaModule =
   | 'lich-day'
   | 'hoc-bu'
   | 'truong-khoa'
+  | 'giang-vien'
   | 'don-phep'
   | 'ca-nhan';
 

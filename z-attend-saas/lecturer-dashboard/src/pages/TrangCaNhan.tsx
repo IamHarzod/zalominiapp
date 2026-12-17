@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Camera, LogOut, Save, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Camera, KeyRound, Link2, LogOut, Save, ShieldCheck } from 'lucide-react';
 import apiClient from '../services/api';
 import { SearchableSelectDropdown } from '../components/searchable_select_dropdown';
 
@@ -29,17 +29,30 @@ export const TrangCaNhan: React.FC<TrangCaNhanProps> = ({
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Đổi mật khẩu
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [savingPass, setSavingPass] = useState(false);
+  const [passMsg, setPassMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Liên kết Zalo tùy chọn
+  const [zaloUserIdInput, setZaloUserIdInput] = useState(lecturer?.zaloUserId || '');
+  const [savingZalo, setSavingZalo] = useState(false);
+  const [zaloMsg, setZaloMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   useEffect(() => {
     if (isMockMode) return;
     Promise.all([
       apiClient.get('/truong-hoc').catch(() => ({ data: { data: [] } })),
-      apiClient.get('/auth/profile').catch(() => ({ data: { data: null } })),
+      apiClient.get('/auth/me').catch(() => ({ data: { data: null } })),
     ]).then(([resTruong, resProfile]) => {
       setDanhSachTruong(resTruong.data.data || []);
       const p = resProfile.data.data;
       if (p) {
         setTruongHocId(p.truongHocId || '');
         setKhoaBoMonId(p.khoaBoMonId || '');
+        setZaloUserIdInput(p.zaloUserId || '');
       }
     });
   }, [isMockMode]);
@@ -130,6 +143,62 @@ export const TrangCaNhan: React.FC<TrangCaNhanProps> = ({
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPassMsg(null);
+    if (newPassword !== confirmNewPassword) {
+      setPassMsg({ type: 'error', text: 'Mật khẩu mới nhập lại không khớp.' });
+      return;
+    }
+    setSavingPass(true);
+    try {
+      await apiClient.patch('/auth/change-password', {
+        oldPassword,
+        newPassword,
+      });
+      setOldPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPassMsg({ type: 'success', text: 'Đổi mật khẩu thành công!' });
+    } catch (err: any) {
+      const msg = err?.response?.data?.message;
+      setPassMsg({
+        type: 'error',
+        text: Array.isArray(msg) ? msg.join(', ') : msg || 'Không thể đổi mật khẩu.',
+      });
+    } finally {
+      setSavingPass(false);
+    }
+  };
+
+  const handleSaveZaloLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setZaloMsg(null);
+    setSavingZalo(true);
+    try {
+      const res = await apiClient.patch('/auth/link-zalo', {
+        zaloUserId: zaloUserIdInput.trim() || null,
+      });
+      if (res.data?.data) {
+        onUpdated(res.data.data);
+      }
+      setZaloMsg({
+        type: 'success',
+        text: zaloUserIdInput.trim()
+          ? 'Đã liên kết Zalo ID với tài khoản.'
+          : 'Đã gỡ liên kết Zalo khỏi tài khoản.',
+      });
+    } catch (err: any) {
+      const msg = err?.response?.data?.message;
+      setZaloMsg({
+        type: 'error',
+        text: Array.isArray(msg) ? msg.join(', ') : msg || 'Không thể cập nhật liên kết Zalo.',
+      });
+    } finally {
+      setSavingZalo(false);
     }
   };
 
@@ -360,6 +429,133 @@ export const TrangCaNhan: React.FC<TrangCaNhanProps> = ({
             <Save size={16} aria-hidden="true" /> {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
           </button>
         </div>
+      </form>
+
+      {/* Bảo mật: Đổi mật khẩu */}
+      <form
+        onSubmit={handleChangePassword}
+        className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6"
+      >
+        <div className="flex items-center gap-2">
+          <KeyRound size={18} className="text-[#0068ff]" />
+          <h2 className="text-base font-bold text-slate-900">Đổi mật khẩu</h2>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="block text-[13px] font-medium text-slate-700">
+              Mật khẩu hiện tại *
+            </label>
+            <input
+              type="password"
+              required
+              value={oldPassword}
+              onChange={(e) => setOldPassword(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0068ff] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[13px] font-medium text-slate-700">
+              Mật khẩu mới *
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="≥ 6 ký tự"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0068ff] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[13px] font-medium text-slate-700">
+              Nhập lại mật khẩu mới *
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0068ff] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {passMsg && (
+          <div
+            className={`rounded-xl px-4 py-2.5 text-sm font-medium ${
+              passMsg.type === 'success'
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-rose-50 text-rose-700'
+            }`}
+          >
+            {passMsg.text}
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={savingPass}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+          >
+            {savingPass ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}
+          </button>
+        </div>
+      </form>
+
+      {/* Liên kết Zalo tùy chọn */}
+      <form
+        onSubmit={handleSaveZaloLink}
+        className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Link2 size={18} className="text-[#0068ff]" />
+            <h2 className="text-base font-bold text-slate-900">
+              Liên kết tài khoản Zalo (tùy chọn)
+            </h2>
+          </div>
+          {lecturer?.zaloUserId && (
+            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+              Đã liên kết
+            </span>
+          )}
+        </div>
+        <p className="text-[13px] text-slate-500">
+          Không bắt buộc. Bạn có thể gắn Zalo User ID để chuẩn bị cho tính năng nhận thông báo hoặc đăng nhập nhanh bằng Zalo sau này. Để trống để gỡ liên kết.
+        </p>
+
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="text"
+            value={zaloUserIdInput}
+            onChange={(e) => setZaloUserIdInput(e.target.value)}
+            placeholder="Nhập Zalo User ID (để trống nếu chưa liên kết)"
+            className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0068ff] focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={savingZalo}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+          >
+            {savingZalo ? 'Đang lưu…' : 'Lưu liên kết'}
+          </button>
+        </div>
+
+        {zaloMsg && (
+          <div
+            className={`rounded-xl px-4 py-2.5 text-sm font-medium ${
+              zaloMsg.type === 'success'
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-rose-50 text-rose-700'
+            }`}
+          >
+            {zaloMsg.text}
+          </div>
+        )}
       </form>
     </div>
   );

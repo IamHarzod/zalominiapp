@@ -1,18 +1,17 @@
 import { Suspense, lazy, startTransition, useCallback, useEffect, useState } from 'react';
 import apiClient from './services/api';
 import {
-  MOCK_CLASSROOMS,
-  MOCK_LEAVE_REQUESTS,
-  MOCK_LECTURER,
-} from './data/mockData';
-import {
   OverviewLecturerDashboard,
   type MaModule,
 } from './components/overview_lecturer_dashboard';
-import { SidebarLecturerLayout } from './components/sidebar_lecturer_layout';
+import {
+  SidebarLecturerLayout,
+  type KhongGianLamViec,
+} from './components/sidebar_lecturer_layout';
 import { HeaderLecturerLayout } from './components/header_lecturer_layout';
 import { FooterLecturerLayout } from './components/footer_lecturer_layout';
 import { BottomNavLecturerLayout } from './components/bottom_nav_lecturer_layout';
+import { TrangDangNhap } from './pages/TrangDangNhap';
 
 const loadTrangDiemDanh = () =>
   import('./pages/TrangDiemDanh').then((m) => ({ default: m.TrangDiemDanh }));
@@ -38,6 +37,11 @@ const TrangHocBu = lazy(() =>
 const TrangTruongKhoa = lazy(() =>
   import('./pages/TrangTruongKhoa').then((m) => ({ default: m.TrangTruongKhoa })),
 );
+const TrangQuanLyGiangVien = lazy(() =>
+  import('./pages/TrangQuanLyGiangVien').then((m) => ({
+    default: m.TrangQuanLyGiangVien,
+  })),
+);
 const TrangDuyetDon = lazy(loadTrangDuyetDon);
 const TrangCaNhan = lazy(() =>
   import('./pages/TrangCaNhan').then((m) => ({ default: m.TrangCaNhan })),
@@ -49,12 +53,15 @@ const TAB_FALLBACK = (
 
 export function App() {
   const [moduleHienTai, setModuleHienTai] = useState<MaModule>('trang-chu');
+  const [khongGian, setKhongGian] = useState<KhongGianLamViec>('giang-day');
   const [daMoDiemDanh, setDaMoDiemDanh] = useState(false);
   const [sidebarThuGon, setSidebarThuGon] = useState(false);
   const [moDrawerMobile, setMoDrawerMobile] = useState(false);
   const [lecturer, setLecturer] = useState<any>(null);
-  const [isMockMode, setIsMockMode] = useState(false);
-  const [loggedOut, setLoggedOut] = useState(false);
+  const [dangKhoiPhucPhien, setDangKhoiPhucPhien] = useState(() =>
+    Boolean(localStorage.getItem('lecturer_token')),
+  );
+  const isMockMode = false;
 
   // Dữ liệu dùng chung cho ô Tìm kiếm nhanh, lọc Trường & chuông Thông báo trên Header
   const [danhSachLopHeader, setDanhSachLopHeader] = useState<any[]>([]);
@@ -62,14 +69,7 @@ export function App() {
   const [truongLocId, setTruongLocId] = useState('');
   const [donChoDuyetHeader, setDonChoDuyetHeader] = useState<any[]>([]);
 
-  const taiDuLieuHeader = useCallback((mock: boolean) => {
-    if (mock) {
-      setDanhSachLopHeader(MOCK_CLASSROOMS);
-      setDonChoDuyetHeader(
-        MOCK_LEAVE_REQUESTS.filter((d: any) => d.status === 'PENDING'),
-      );
-      return;
-    }
+  const taiDuLieuHeader = useCallback(() => {
     Promise.all([
       apiClient.get('/classrooms').catch(() => ({ data: { data: [] } })),
       apiClient.get('/leave-requests').catch(() => ({ data: { data: [] } })),
@@ -83,30 +83,79 @@ export function App() {
     });
   }, []);
 
-  const loginLecturer = useCallback(() => {
-    setLoggedOut(false);
+  const apDungTrangThaiDangNhap = useCallback(
+    (user: any) => {
+      setLecturer(user);
+      if (user?.role === 'ADMIN') {
+        setKhongGian('quan-tri');
+        setModuleHienTai('giang-vien');
+      } else {
+        setKhongGian('giang-day');
+        setModuleHienTai('trang-chu');
+      }
+      taiDuLieuHeader();
+    },
+    [taiDuLieuHeader],
+  );
+
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem('lecturer_token');
+    setLecturer(null);
+    setKhongGian('giang-day');
+    setModuleHienTai('trang-chu');
+    setDaMoDiemDanh(false);
+    setMoDrawerMobile(false);
+    setDanhSachLopHeader([]);
+    setDonChoDuyetHeader([]);
+    setTruongLocId('');
+  }, []);
+
+  // Khôi phục phiên đăng nhập thật từ JWT đã lưu (tuyệt đối không rơi sang Mock Mode)
+  useEffect(() => {
+    const token = localStorage.getItem('lecturer_token');
+    if (!token) {
+      setDangKhoiPhucPhien(false);
+      return;
+    }
+
+    let cancelled = false;
     apiClient
-      .post('/auth/dev-lecturer-login')
+      .get('/auth/me')
       .then((res) => {
-        localStorage.setItem('lecturer_token', res.data.data.accessToken);
-        setLecturer(res.data.data.user);
-        setIsMockMode(false);
-        taiDuLieuHeader(false);
+        if (cancelled) return;
+        const user = res.data?.data;
+        if (user && (user.role === 'LECTURER' || user.role === 'ADMIN')) {
+          apDungTrangThaiDangNhap(user);
+        } else {
+          localStorage.removeItem('lecturer_token');
+          setLecturer(null);
+        }
       })
       .catch(() => {
-        setLecturer(MOCK_LECTURER);
-        setIsMockMode(true);
-        taiDuLieuHeader(true);
+        if (cancelled) return;
+        localStorage.removeItem('lecturer_token');
+        setLecturer(null);
+      })
+      .finally(() => {
+        if (!cancelled) setDangKhoiPhucPhien(false);
       });
-  }, [taiDuLieuHeader]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apDungTrangThaiDangNhap]);
 
   useEffect(() => {
-    loginLecturer();
-  }, [loginLecturer]);
+    const onUnauthorized = () => handleLogout();
+    window.addEventListener('zattend:unauthorized', onUnauthorized);
+    return () => {
+      window.removeEventListener('zattend:unauthorized', onUnauthorized);
+    };
+  }, [handleLogout]);
 
   // Preload 3 phân hệ hay dùng nhất khi trình duyệt rảnh
   useEffect(() => {
-    if (loggedOut) return;
+    if (!lecturer) return;
     const preloadCorePages = () => {
       loadTrangDiemDanh();
       loadTrangLopHoc();
@@ -120,7 +169,14 @@ export function App() {
     }
     const timer = globalThis.setTimeout(preloadCorePages, 1000);
     return () => globalThis.clearTimeout(timer);
-  }, [loggedOut]);
+  }, [lecturer]);
+
+  const handleDoiKhongGian = useCallback((kg: KhongGianLamViec) => {
+    startTransition(() => {
+      setKhongGian(kg);
+      setModuleHienTai(kg === 'quan-tri' ? 'giang-vien' : 'trang-chu');
+    });
+  }, []);
 
   const handleChonModule = useCallback((ma: MaModule) => {
     startTransition(() => {
@@ -155,39 +211,29 @@ export function App() {
     handleChonModule('ca-nhan');
   }, [handleChonModule]);
 
-  const handleLogout = useCallback(() => {
-    localStorage.removeItem('lecturer_token');
-    setLecturer(null);
-    setModuleHienTai('trang-chu');
-    setDaMoDiemDanh(false);
-    setMoDrawerMobile(false);
-    setLoggedOut(true);
-  }, []);
-
-  if (loggedOut) {
+  if (dangKhoiPhucPhien) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f6f7f9] px-4">
-        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0068ff] text-xl font-extrabold text-white">
-            Z
-          </div>
-          <h1 className="text-xl font-bold text-slate-900">Z-Attend Giảng viên</h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Bạn đã đăng xuất khỏi hệ thống quản lý điểm danh.
-          </p>
-          <button
-            type="button"
-            onClick={loginLecturer}
-            className="mt-6 w-full rounded-xl bg-[#0068ff] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0052cc]"
-          >
-            Đăng nhập lại tài khoản Giảng viên
-          </button>
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f6f7f9] px-4">
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0068ff] text-lg font-extrabold text-white shadow-sm">
+          Z
         </div>
+        <p className="mt-3 text-sm font-medium text-slate-600">
+          Đang khôi phục phiên đăng nhập…
+        </p>
       </div>
     );
   }
 
-  const lecturerName = lecturer?.fullName || MOCK_LECTURER.fullName;
+  if (!lecturer) {
+    return (
+      <TrangDangNhap
+        onLoginSuccess={({ user }) => apDungTrangThaiDangNhap(user)}
+      />
+    );
+  }
+
+  const laAdmin = lecturer?.role === 'ADMIN';
+  const lecturerName = lecturer?.fullName || 'Giảng viên';
   const lecturerInitial = lecturerName
     .trim()
     .split(/\s+/)
@@ -203,6 +249,9 @@ export function App() {
         thuGon={sidebarThuGon}
         moTrenMobile={moDrawerMobile}
         tenTruong={lecturer?.schoolName}
+        laAdmin={laAdmin}
+        khongGian={khongGian}
+        onDoiKhongGian={handleDoiKhongGian}
         onChonModule={handleChonModule}
         onToggleThuGon={handleToggleThuGon}
         onDongMobile={handleDongDrawerMobile}
@@ -281,15 +330,18 @@ export function App() {
             {moduleHienTai === 'truong-khoa' && (
               <TrangTruongKhoa
                 isMockMode={isMockMode}
-                lecturer={lecturer || MOCK_LECTURER}
+                lecturer={lecturer}
                 onQuayLai={handleQuayLaiTrangChu}
                 onMoHoSo={handleMoHoSo}
               />
             )}
+            {moduleHienTai === 'giang-vien' && laAdmin && (
+              <TrangQuanLyGiangVien currentUserId={lecturer?.id} />
+            )}
             {moduleHienTai === 'don-phep' && <TrangDuyetDon isMockMode={isMockMode} />}
             {moduleHienTai === 'ca-nhan' && (
               <TrangCaNhan
-                lecturer={lecturer || MOCK_LECTURER}
+                lecturer={lecturer}
                 isMockMode={isMockMode}
                 onUpdated={setLecturer}
                 onBack={handleQuayLaiTrangChu}

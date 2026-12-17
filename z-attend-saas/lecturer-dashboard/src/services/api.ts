@@ -18,4 +18,21 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const url: string = error?.config?.url || '';
+    const isAuthEndpoint =
+      url.includes('/auth/lecturer/login') ||
+      url.includes('/auth/lecturer/register');
+
+    if (status === 401 && !isAuthEndpoint && typeof window !== 'undefined') {
+      localStorage.removeItem('lecturer_token');
+      window.dispatchEvent(new CustomEvent('zattend:unauthorized'));
+    }
+    return Promise.reject(error);
+  },
+);
+
 export default apiClient;
